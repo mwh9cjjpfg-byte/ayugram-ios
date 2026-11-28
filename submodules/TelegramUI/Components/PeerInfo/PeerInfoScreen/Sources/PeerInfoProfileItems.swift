@@ -103,6 +103,7 @@ func infoItems(
         let ItemPersonalChannel = 2001
         let ItemPhoneNumber = 3000
         let ItemUsername = 3001
+        let ItemAyuId = 3100
         let ItemBirthdate = 3002
         let ItemAbout = 3003
         let ItemNote = 3004
@@ -226,6 +227,15 @@ func infoItems(
                     }
                 )
             )
+        }
+        
+        do {
+            let ayuIdString = String(user.id.id._internalGetInt64Value())
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemAyuId, label: "ID", text: ayuIdString, textColor: .primary, action: { _, _ in
+                UIPasteboard.general.string = ayuIdString
+            }, longTapAction: nil, contextAction: nil, requestLayout: { animated in
+                interaction.requestLayout(animated)
+            }))
         }
         
         if let cachedData = data.cachedData as? CachedUserData {
