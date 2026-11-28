@@ -1103,8 +1103,8 @@ public final class ChatTitleComponent: Component {
                                     }
                                     let (baseString, activity) = stringAndActivityForUserPresence(strings: component.strings, dateTimeFormat: component.dateTimeFormat, presence: EnginePeer.Presence(userPresence), relativeTo: Int32(timestamp))
                                     var string = baseString
-                                    if !activity, AyuConfig.showChatActivity, let ayuLast = AyuActivity.lastActivity(peer.id) {
-                                        string += " · в чате: " + stringForFullDate(timestamp: ayuLast, strings: component.strings, dateTimeFormat: component.dateTimeFormat)
+                                    if !activity, AyuConfig.showChatActivity, let ayuLast = AyuActivity.shortDescription(peer.id) {
+                                        string += " · в чате " + ayuLast
                                     }
                                     let attributedString = NSAttributedString(string: string, font: subtitleFont, textColor: activity ? component.theme.rootController.navigationBar.accentTextColor : component.theme.chat.inputPanel.inputControlColor)
                                     state = .info(attributedString, activity ? .online : .lastSeenTime)

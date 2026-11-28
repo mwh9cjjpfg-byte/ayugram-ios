@@ -410,7 +410,16 @@ public func updatePeersCustom(transaction: Transaction, peers: [Peer], update: (
                         case .member:
                             updatePeerChatInclusionWithMinTimestamp(transaction: transaction, id: peerId, minTimestamp: channel.creationDate, forceRootGroupIfNotExists: true, peer: channel)
                         case .left:
-                            transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                            var keepInList = false
+                            if AyuConfig.keepDeletedMessages {
+                                if case .notIncluded = transaction.getPeerChatListInclusion(peerId) {
+                                } else {
+                                    keepInList = true
+                                }
+                            }
+                            if !keepInList {
+                                transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                            }
                         case .kicked where channel.creationDate == 0:
                             if !AyuConfig.keepDeletedMessages {
                                 transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)

@@ -1023,7 +1023,10 @@ func _internal_fetchAndUpdateCachedPeerData(accountPeerId: PeerId, peerId rawPee
                                     }
                             }
                         } else {
-                            transaction.updatePeerCachedData(peerIds: [peerId], update: { _, _ in
+                            transaction.updatePeerCachedData(peerIds: [peerId], update: { _, current in
+                                if AyuConfig.keepDeletedMessages, let current = current as? CachedChannelData {
+                                    return current
+                                }
                                 if maybePeer is TelegramCommunity {
                                     return CachedCommunityData()
                                 } else {

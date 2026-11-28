@@ -20,6 +20,7 @@ public enum AyuConfig {
         case bypassCopyProtection = "ayu.bypassCopyProtection"
         case showChatActivity = "ayu.showChatActivity"
         case hidePhone = "ayu.hidePhone"
+        case localTranscription = "ayu.localTranscription"
     }
 
     private static func get(_ key: Key) -> Bool {
@@ -106,6 +107,12 @@ public enum AyuConfig {
     public static var hidePhone: Bool {
         get { return get(.hidePhone) }
         set { set(.hidePhone, newValue) }
+    }
+    
+    /// Voice-message transcription runs on the device (Apple speech recognition, on-device only). On by default.
+    public static var localTranscription: Bool {
+        get { return (defaults.object(forKey: Key.localTranscription.rawValue) as? Bool) ?? true }
+        set { defaults.set(newValue, forKey: Key.localTranscription.rawValue) }
     }
     
     public static let maskedPhone = "••• ••• •••• ••"
