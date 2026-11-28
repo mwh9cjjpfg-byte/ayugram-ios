@@ -4688,6 +4688,12 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         self.context.sharedContext.handleTextLinkAction(context: self.context, peerId: peer.id, navigateDisposable: self.resolveUrlDisposable, controller: controller, action: action, itemLink: item)
     }
     
+    func ayuRefreshData() {
+        if let data = self.data {
+            self.updateData(data)
+        }
+    }
+    
     private func requestLayout(animated: Bool = false) {
         self.headerNode.requestUpdateLayout?(animated)
     }

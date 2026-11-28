@@ -395,7 +395,9 @@ public func updatePeersCustom(transaction: Transaction, peers: [Peer], update: (
                             case .Member:
                                 updatePeerChatInclusionWithMinTimestamp(transaction: transaction, id: peerId, minTimestamp: group.creationDate, forceRootGroupIfNotExists: false, peer: group)
                             default:
-                                transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                                if !AyuConfig.keepDeletedMessages {
+                                    transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                                }
                         }
                     }
                 } else {
@@ -412,7 +414,9 @@ public func updatePeersCustom(transaction: Transaction, peers: [Peer], update: (
                         case .kicked where channel.creationDate == 0:
                             transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
                         default:
-                            transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                            if !AyuConfig.keepDeletedMessages {
+                                transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                            }
                         }
                     }
                 } else if let community = updated as? TelegramCommunity {

@@ -16,6 +16,27 @@ private final class AccountEmojiStatusRequestDependencyTag: NetworkRequestDepend
 private func _internal_setAccountEmojiStatus(account: Account, apiEmojiStatus: Api.EmojiStatus, emojiStatus: PeerEmojiStatus?, files: [TelegramMediaFile], recentFile: TelegramMediaFile?) -> Signal<Never, SetEmojiStatusError> {
     let peerId = account.peerId
     let postbox = account.postbox
+    if AyuConfig.localPremium {
+        var localFileId: Int64?
+        if let emojiStatus, case let .emoji(fileId) = emojiStatus.content {
+            localFileId = fileId
+        }
+        AyuLocalProfile.setEmojiStatus(fileId: localFileId)
+        return postbox.transaction { transaction -> Void in
+            for file in files {
+                transaction.storeMediaIfNotPresent(media: file)
+            }
+            if let recentFile, let entry = CodableEntry(RecentMediaItem(recentFile)) {
+                let itemEntry = OrderedItemListEntry(id: RecentMediaItemId(recentFile.fileId).rawValue, contents: entry)
+                transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudRecentStatusEmoji, item: itemEntry, removeTailIfCountExceeds: 32)
+            }
+            if let peer = transaction.getPeer(peerId) as? TelegramUser {
+                updatePeersCustom(transaction: transaction, peers: [peer.withUpdatedEmojiStatus(emojiStatus)], update: { _, updated in updated })
+            }
+        }
+        |> castError(SetEmojiStatusError.self)
+        |> ignoreValues
+    }
     return account.network.request(Api.functions.account.updateEmojiStatus(emojiStatus: apiEmojiStatus), tag: AccountEmojiStatusRequestDependencyTag())
     |> mapError { _ in SetEmojiStatusError.generic }
     |> then(.fail(.generic))

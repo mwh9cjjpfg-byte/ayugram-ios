@@ -85,6 +85,12 @@ extension PeerInfoScreenNode {
             var items: [ContextMenuItem] = []
             
             if strongSelf.isMyProfile {
+                items.append(.action(ContextMenuActionItem(text: AyuConfig.hidePhone ? "Показать номер" : "Скрыть номер", icon: { _ in return nil }, action: { [weak self] c, _ in
+                    c?.dismiss {
+                        AyuConfig.hidePhone = !AyuConfig.hidePhone
+                        self?.ayuRefreshData()
+                    }
+                })))
                 items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.MyProfile_PhoneActionEdit, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor) }, action: { [weak self] c, _ in
                     c?.dismiss {
                         guard let self else {

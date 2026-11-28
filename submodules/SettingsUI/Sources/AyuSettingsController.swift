@@ -23,6 +23,7 @@ private enum AyuSettingsToggle {
     case allowShots
     case bypassCopyProtection
     case chatActivity
+    case hidePhone
 }
 
 private enum AyuSettingsInput {
@@ -58,7 +59,8 @@ private struct AyuSettingsSnapshot: Equatable {
                 AyuConfig.keepSelfDestructingMedia,
                 AyuConfig.allowScreenshots,
                 AyuConfig.bypassCopyProtection,
-                AyuConfig.showChatActivity
+                AyuConfig.showChatActivity,
+                AyuConfig.hidePhone
             ],
             deletedMark: AyuConfig.deletedMark,
             editedMark: AyuConfig.editedMark ?? "",
@@ -133,7 +135,7 @@ private enum AyuSettingsEntry: ItemListNodeEntry {
         case let .header(_, section, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: section)
         case let .ghostAll(_, section, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Режим призрака (всё сразу)", value: value, sectionId: section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Режим призрака", value: value, sectionId: section, style: .blocks, updated: { value in
                 arguments.setGhostMode(value)
             })
         case let .toggle(_, section, title, toggle, value):
@@ -161,41 +163,42 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     let allGhost = v[0] && v[1] && v[2] && v[3]
     entries.append(.header(0, 0, "РЕЖИМ ПРИЗРАКА"))
     entries.append(.ghostAll(1, 0, allGhost))
-    entries.append(.toggle(2, 0, "Не отправлять отметку о прочтении", .readReceipts, v[0]))
-    entries.append(.toggle(3, 0, "Не показывать, что я печатаю", .typing, v[1]))
-    entries.append(.toggle(4, 0, "Не показывать, что я в сети", .online, v[2]))
-    entries.append(.toggle(5, 0, "Не отмечать истории просмотренными", .stories, v[3]))
+    entries.append(.toggle(2, 0, "Скрыть прочтение", .readReceipts, v[0]))
+    entries.append(.toggle(3, 0, "Скрыть набор текста", .typing, v[1]))
+    entries.append(.toggle(4, 0, "Скрыть онлайн", .online, v[2]))
+    entries.append(.toggle(5, 0, "Скрыть просмотр историй", .stories, v[3]))
     entries.append(.footer(6, 0, "Чаты остаются прочитанными только на этом устройстве. Отправитель не увидит, что ты прочитал сообщение или посмотрел историю."))
     
     entries.append(.header(10, 1, "СООБЩЕНИЯ"))
-    entries.append(.toggle(11, 1, "Сохранять удалённые сообщения", .keepDeleted, v[4]))
+    entries.append(.toggle(11, 1, "Сохранять удалённые", .keepDeleted, v[4]))
     entries.append(.input(12, 1, "Пометка «удалено»", snapshot.deletedMark.isEmpty ? "нет" : snapshot.deletedMark, .deletedMark))
     entries.append(.input(13, 1, "Пометка «изменено»", snapshot.editedMark.isEmpty ? "стандартная" : snapshot.editedMark, .editedMark))
     entries.append(.footer(14, 1, "Сообщения, которые удалили другие, остаются в чате на этом устройстве (личные чаты, группы и каналы). У изменённых сообщений в меню появляется «История правок»."))
     
     entries.append(.header(20, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
-    entries.append(.toggle(21, 2, "Сохранять сообщения секретных чатов", .keepSecret, v[5]))
-    entries.append(.toggle(22, 2, "Скрывать уведомления о скриншотах", .screenshotNotices, v[6]))
+    entries.append(.toggle(21, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
+    entries.append(.toggle(22, 2, "Скрыть уведомл. о скрине", .screenshotNotices, v[6]))
     entries.append(.footer(23, 2, "Сохранение игнорирует удаление и таймеры самоуничтожения в секретных чатах. Нужен включённый пункт «Сохранять удалённые сообщения»."))
     
     entries.append(.header(30, 3, "СГОРАЮЩИЕ МЕДИА И СКРИНШОТЫ"))
-    entries.append(.toggle(31, 3, "Сохранять сгорающие медиа", .keepMedia, v[9]))
+    entries.append(.toggle(31, 3, "Сохранять сгорающие", .keepMedia, v[9]))
     entries.append(.toggle(32, 3, "Разрешить скриншоты везде", .allowShots, v[10]))
-    entries.append(.toggle(33, 3, "Пересылка и сохранение из защищённых чатов", .bypassCopyProtection, v[11]))
+    entries.append(.toggle(33, 3, "Пересылка из защищённых", .bypassCopyProtection, v[11]))
     entries.append(.footer(34, 3, "Фото, видео и кружки «на один просмотр» остаются после открытия. Открой медиа один раз, чтобы оно скачалось. Последний пункт снимает запрет пересылки, поставленный владельцем канала или группы. Применяй на свою ответственность. После изменения перезапусти приложение."))
     
     entries.append(.header(40, 4, "ПРОЧЕЕ"))
     entries.append(.toggle(41, 4, "Отключить рекламу", .ads, v[7]))
-    entries.append(.toggle(42, 4, "Показывать активность в чате", .chatActivity, v[12]))
-    entries.append(.footer(43, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате."))
+    entries.append(.toggle(42, 4, "Активность в чате", .chatActivity, v[12]))
+    entries.append(.toggle(44, 4, "Скрывать мой номер", .hidePhone, v[13]))
+    entries.append(.footer(45, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате."))
     
     entries.append(.header(50, 5, "ЛОКАЛЬНЫЙ PREMIUM"))
     entries.append(.toggle(51, 5, "Локальный Premium", .localPremium, v[8]))
     entries.append(.footer(52, 5, "Включает Premium-интерфейс только на этом устройстве: эмодзи, реакции, стикеры, эмодзи-статус и цвета профиля. Статус и цвета ставятся обычным способом (Настройки → Изменить профиль), но их видишь только ты. Отправленные Premium-эмодзи и реакции у других выглядят обычными. Чтобы вернуть кнопку покупки Premium, выключи этот пункт и перезапусти приложение."))
     
     entries.append(.header(60, 6, "ФИЛЬТРЫ"))
-    entries.append(.input(61, 6, "Скрывать сообщения от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
-    entries.append(.input(62, 6, "Скрывать по слову (regex)", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
+    entries.append(.input(61, 6, "Скрыть от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
+    entries.append(.input(62, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
     entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слова через | , например: реклама|скидка."))
     
     entries.append(.header(70, 7, "ИГРЫ"))
@@ -238,6 +241,8 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 AyuConfig.bypassCopyProtection = value
             case .chatActivity:
                 AyuConfig.showChatActivity = value
+            case .hidePhone:
+                AyuConfig.hidePhone = value
             }
             statePromise.set(AyuSettingsSnapshot.current())
         },

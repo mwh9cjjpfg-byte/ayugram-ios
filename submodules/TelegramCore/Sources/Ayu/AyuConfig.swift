@@ -19,6 +19,7 @@ public enum AyuConfig {
         case allowScreenshots = "ayu.allowScreenshots"
         case bypassCopyProtection = "ayu.bypassCopyProtection"
         case showChatActivity = "ayu.showChatActivity"
+        case hidePhone = "ayu.hidePhone"
     }
 
     private static func get(_ key: Key) -> Bool {
@@ -100,6 +101,14 @@ public enum AyuConfig {
         get { return get(.bypassCopyProtection) }
         set { set(.bypassCopyProtection, newValue) }
     }
+    
+    /// Hide my own phone number in my profile and in the settings header (shown as dots).
+    public static var hidePhone: Bool {
+        get { return get(.hidePhone) }
+        set { set(.hidePhone, newValue) }
+    }
+    
+    public static let maskedPhone = "••• ••• •••• ••"
     
     /// Show "last active in chat with you" next to the status in the chat header.
     public static var showChatActivity: Bool {
