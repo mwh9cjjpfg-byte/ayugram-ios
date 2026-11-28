@@ -933,7 +933,8 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
     var localGroupingKeyBySourceKey: [Int64: Int64] = [:]
     
     var updatedMessages: [(Bool, EnqueueMessage)] = []
-    outer: for (transformedMedia, message) in messages {
+    outer: for (transformedMedia, originalMessage) in messages {
+        let message = ayuTransformReplyToDeletedMessage(transaction: transaction, message: originalMessage)
         var updatedMessage = message
         if transformGroupingKeysWithPeerId {
             updatedMessage = updatedMessage.withUpdatedGroupingKey { groupingKey -> Int64? in

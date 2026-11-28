@@ -412,7 +412,9 @@ public func updatePeersCustom(transaction: Transaction, peers: [Peer], update: (
                         case .left:
                             transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
                         case .kicked where channel.creationDate == 0:
-                            transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                            if !AyuConfig.keepDeletedMessages {
+                                transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
+                            }
                         default:
                             if !AyuConfig.keepDeletedMessages {
                                 transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)
