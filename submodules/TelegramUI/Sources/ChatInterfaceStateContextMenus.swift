@@ -1222,6 +1222,26 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
         }
         
+        if let ayuHistory = messages[0].attributes.first(where: { $0 is AyuEditHistoryMessageAttribute }) as? AyuEditHistoryMessageAttribute, !ayuHistory.texts.isEmpty, ayuHistory.texts.count == ayuHistory.dates.count {
+            actions.append(.action(ContextMenuActionItem(text: "История правок", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Info"), color: theme.actionSheet.primaryTextColor)
+            }, action: { _, f in
+                f(.dismissWithoutContent)
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                var versions: [String] = []
+                for i in 0 ..< ayuHistory.texts.count {
+                    let date = stringForFullDate(timestamp: ayuHistory.dates[i], strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat)
+                    versions.append("\(date)\n\(ayuHistory.texts[i])")
+                }
+                controllerInteraction.presentController(textAlertController(
+                    context: context,
+                    title: "История правок",
+                    text: versions.joined(separator: "\n\n"),
+                    actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]
+                ), nil)
+            })))
+        }
+        
         if data.messageActions.options.contains(.sendGift), !message.id.peerId.isTelegramNotifications {
             let sendGiftTitle: String
             var isIncoming = message.effectivelyIncoming(context.account.peerId)
