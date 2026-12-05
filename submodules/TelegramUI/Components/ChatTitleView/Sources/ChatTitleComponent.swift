@@ -593,13 +593,15 @@ public final class ChatTitleComponent: Component {
         private var statusIcon: ComponentView<Empty>?
         
         private var presenceManager: PeerPresenceStatusManager?
+        private var ayuActivityObserver: NSObjectProtocol?
         
         private var component: ChatTitleComponent?
         private weak var state: EmptyComponentState?
         
-        /// An agent bot's chat shows its model under the title, and follows the composer's model chip.
-        private var agentSelectionPeerId: EnginePeer.Id?
-        private let agentSelectionDisposable = MetaDisposable()
+        /// An agent bot's chat shows the agent's model under the title, and follows it when it changes.
+        private var isObservingAgentSettings = false
+        private var agentModelName: String?
+        private let agentSettingsDisposable = MetaDisposable()
         
         override init(frame: CGRect) {
             self.contentContainer = UIView()
@@ -612,6 +614,13 @@ public final class ChatTitleComponent: Component {
                     return
                 }
                 self.state?.updated(transition: .spring(duration: 0.4))
+            })
+            
+            self.ayuActivityObserver = NotificationCenter.default.addObserver(forName: AyuActivity.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+                guard let self, AyuConfig.showChatActivity else {
+                    return
+                }
+                self.state?.updated(transition: .immediate)
             })
             
             let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.onTapGesture(_:)))
@@ -630,23 +639,30 @@ public final class ChatTitleComponent: Component {
         }
         
         deinit {
-            self.agentSelectionDisposable.dispose()
+            self.agentSettingsDisposable.dispose()
+            if let observer = self.ayuActivityObserver {
+                NotificationCenter.default.removeObserver(observer)
+            }
         }
         
-        private func observeAgentSelection(peerId: EnginePeer.Id) {
-            if self.agentSelectionPeerId == peerId {
+        private func observeAgentSettings(context: AccountContext) {
+            // While the agent API is parked (`agentApiIsAvailable` false) the title keeps a bot's usual status, not a
+            // model name cached before.
+            if self.isObservingAgentSettings || !agentApiIsAvailable {
                 return
             }
-            self.agentSelectionPeerId = peerId
-            // The signal delivers the current value at once, inside the update that subscribes; skip it.
-            var isFirst = true
-            self.agentSelectionDisposable.set((AgentChatPlaceholderOptions.shared.selectionSignal(peerId: peerId)
-            |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
-                if isFirst {
-                    isFirst = false
+            self.isObservingAgentSettings = true
+            self.agentSettingsDisposable.set((context.engine.agent.cachedSettings()
+            |> map { settings -> String? in
+                return settings?.modelName ?? settings?.model
+            }
+            |> distinctUntilChanged
+            |> deliverOnMainQueue).startStrict(next: { [weak self] modelName in
+                guard let self, self.agentModelName != modelName else {
                     return
                 }
-                self?.state?.updated(transition: .spring(duration: 0.4))
+                self.agentModelName = modelName
+                self.state?.updated(transition: .spring(duration: 0.4))
             }))
         }
         
@@ -755,7 +771,9 @@ public final class ChatTitleComponent: Component {
                         let isTopicTitle = customTitle != nil && hidePeerStatus
                         if peer.id != component.context.account.peerId, !isTopicTitle {
                             let premiumConfiguration = PremiumConfiguration.with(appConfiguration: component.context.currentAppConfiguration.with({ $0 }))
-                            if peer.isFake {
+                            if let cachedData = peerView.cachedData as? CachedUserData, let peerStatusSettings = cachedData.peerStatusSettings, peerStatusSettings.contains(.spam) {
+                                titleCredibilityIcon = .spam
+                            } else if peer.isFake {
                                 titleCredibilityIcon = .fake
                             } else if peer.isScam {
                                 titleCredibilityIcon = .scam
@@ -815,7 +833,7 @@ public final class ChatTitleComponent: Component {
                                     participation = .kicked
                                 }
                             }
-                            let featureEnabled = isNewsFeedEnabled(appConfiguration: component.context.currentAppConfiguration.with { $0 })
+                            let featureEnabled = isNewsFeedEnabled(appConfiguration: component.context.currentAppConfiguration.with { $0 }, isPremium: component.context.isPremium)
                             if newsChatTitleShowsMuteIcon(isBroadcast: isBroadcast, participation: participation, isMuted: isMutedNow, isVerified: titleCredibilityIcon == .verified, featureEnabled: featureEnabled) {
                                 titleRightIcon = .mute
                             }
@@ -1078,8 +1096,9 @@ public final class ChatTitleComponent: Component {
                                     let string = NSAttributedString(string: statusText, font: subtitleFont, textColor: component.theme.chat.inputPanel.inputControlColor)
                                     state = .info(string, .generic)
                                 } else if let _ = user.botInfo, isAgentBotPeer(appConfiguration: component.context.currentAppConfiguration.with({ $0 }), peerId: user.id) {
-                                    self.observeAgentSelection(peerId: user.id)
-                                    let statusText = AgentChatPlaceholderOptions.shared.selection(peerId: user.id).model.fullTitle
+                                    self.observeAgentSettings(context: component.context)
+                                    // Until the agent's settings are known, a bot's usual status.
+                                    let statusText = self.agentModelName ?? component.strings.Bot_GenericBotStatus
                                     let string = NSAttributedString(string: statusText, font: subtitleFont, textColor: component.theme.chat.inputPanel.inputControlColor)
                                     state = .info(string, .generic)
                                 } else if let _ = user.botInfo {
@@ -1103,8 +1122,8 @@ public final class ChatTitleComponent: Component {
                                     }
                                     let (baseString, activity) = stringAndActivityForUserPresence(strings: component.strings, dateTimeFormat: component.dateTimeFormat, presence: EnginePeer.Presence(userPresence), relativeTo: Int32(timestamp))
                                     var string = baseString
-                                    if !activity, AyuConfig.showChatActivity, let ayuLast = AyuActivity.shortDescription(peer.id) {
-                                        string += " · в чате " + ayuLast
+                                    if !activity, AyuConfig.showChatActivity, let ayuLine = AyuActivity.approximateLine(peer.id, status: userPresence.status) {
+                                        string += "\n" + ayuLine
                                     }
                                     let attributedString = NSAttributedString(string: string, font: subtitleFont, textColor: activity ? component.theme.rootController.navigationBar.accentTextColor : component.theme.chat.inputPanel.inputControlColor)
                                     state = .info(attributedString, activity ? .online : .lastSeenTime)
@@ -1312,6 +1331,8 @@ public final class ChatTitleComponent: Component {
                     return .text(color: component.theme.chat.message.incoming.scamColor, string: component.strings.Message_FakeAccount.uppercased())
                 case .scam:
                     return .text(color: component.theme.chat.message.incoming.scamColor, string: component.strings.Message_ScamAccount.uppercased())
+                case .spam:
+                    return .text(color: component.theme.chat.message.incoming.scamColor, string: component.strings.Chat_SpamBadge.uppercased())
                 case let .emojiStatus(emojiStatus):
                     return .animation(content: .customEmoji(fileId: emojiStatus.fileId), size: CGSize(width: 32.0, height: 32.0), placeholderColor: component.theme.list.mediaPlaceholderColor, themeColor: component.theme.list.itemAccentColor, loopMode: .count(2))
                 }
@@ -1485,7 +1506,8 @@ public final class ChatTitleComponent: Component {
             contentSize.width = max(min(150.0, availableSize.width - containerSideInset * 2.0), contentSize.width)
             contentSize.height += subtitleSize.height
             
-            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: 44.0)
+            // A second status row (Ayu: approximate activity) makes the subtitle taller than one line.
+            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: max(44.0, contentSize.height + 2.0))
             let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)), size: containerSize)
             
             let titleFrame = CGRect(origin: CGPoint(x: titleLeftIconsWidth + floor((containerFrame.width - titleSize.width - titleLeftIconsWidth - titleRightIconsWidth) * 0.5), y: floor((containerFrame.height - contentSize.height) * 0.5)), size: titleSize)

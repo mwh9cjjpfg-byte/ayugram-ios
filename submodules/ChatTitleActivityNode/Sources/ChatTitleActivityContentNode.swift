@@ -85,7 +85,12 @@ public class ChatTitleActivityContentNode: ASDisplayNode {
     public init(text: NSAttributedString) {
         self.textNode = ImmediateTextNode()
         self.textNode.displaysAsynchronously = false
-        self.textNode.maximumNumberOfLines = 1
+        // Two lines only for the Ayu "approximate activity" row ("\n" in the status); everything else stays one line.
+        let isTwoLines = text.string.contains("\n")
+        self.textNode.maximumNumberOfLines = isTwoLines ? 2 : 1
+        if isTwoLines {
+            self.textNode.textAlignment = .center
+        }
         self.textNode.isOpaque = false
         
         super.init()
