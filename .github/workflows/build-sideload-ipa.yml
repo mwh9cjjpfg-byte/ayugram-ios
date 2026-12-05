@@ -27,6 +27,22 @@ jobs:
           fi
           xcodebuild -version
 
+      - name: Free disk space
+        run: |
+          # The 13.5 link step ran out of disk ("No space left on device"). Drop what the build never uses.
+          df -h / | tail -1
+          SELECTED="$(xcode-select -p | sed 's#/Contents/Developer$##')"
+          for x in /Applications/Xcode*.app; do
+            if [ "$x" != "$SELECTED" ]; then
+              echo "removing $x"
+              sudo rm -rf "$x" || true
+            fi
+          done
+          xcrun simctl delete all 2>/dev/null || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Volumes/* /Library/Developer/CoreSimulator/Images/* 2>/dev/null || true
+          sudo rm -rf "$HOME/Library/Android" "$HOME/Library/Caches" "$HOME/.cache" 2>/dev/null || true
+          df -h / | tail -1
+
       - name: Restore Bazel cache
         id: bazel-cache
         uses: actions/cache/restore@v4
@@ -42,6 +58,9 @@ jobs:
           sudo mkdir -p /Users/Shared
           cp -R "$GITHUB_WORKSPACE" /Users/Shared/
           mv "/Users/Shared/$(basename "$GITHUB_WORKSPACE")" /Users/Shared/telegram-ios
+          # The copy is the one that gets built: drop the checkout's working files (keep .git, the post step needs it).
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          df -h / | tail -1
 
       - name: Skip expiry check for the bundled fake provisioning profiles
         working-directory: /Users/Shared/telegram-ios
