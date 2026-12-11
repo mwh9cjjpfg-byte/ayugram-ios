@@ -115,7 +115,19 @@ public enum AyuConfig {
         set { defaults.set(newValue, forKey: Key.localTranscription.rawValue) }
     }
     
-    public static let maskedPhone = "••• ••• •••• ••"
+    /// Shown instead of the real number when "hide my number" is on. Any text the user typed; by default a random
+    /// "+888 xxxx xxxx" number, generated once and kept.
+    public static var maskedPhone: String {
+        get {
+            if let value = defaults.string(forKey: "ayu.maskedPhone"), !value.isEmpty {
+                return value
+            }
+            let generated = String(format: "+888 %04d %04d", Int.random(in: 0 ... 9999), Int.random(in: 0 ... 9999))
+            defaults.set(generated, forKey: "ayu.maskedPhone")
+            return generated
+        }
+        set { defaults.set(newValue, forKey: "ayu.maskedPhone") }
+    }
     
     /// Show "last active in chat with you" next to the status in the chat header.
     public static var showChatActivity: Bool {

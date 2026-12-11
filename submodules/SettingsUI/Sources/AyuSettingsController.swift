@@ -31,6 +31,7 @@ private enum AyuSettingsInput {
     case editedMark
     case filterUserIds
     case filterRegex
+    case maskedPhone
 }
 
 private enum AyuSettingsAction {
@@ -43,6 +44,7 @@ private struct AyuSettingsSnapshot: Equatable {
     var editedMark: String
     var filterUserIds: String
     var filterRegex: String
+    var maskedPhone: String
     
     static func current() -> AyuSettingsSnapshot {
         return AyuSettingsSnapshot(
@@ -65,7 +67,8 @@ private struct AyuSettingsSnapshot: Equatable {
             deletedMark: AyuConfig.deletedMark,
             editedMark: AyuConfig.editedMark ?? "",
             filterUserIds: AyuConfig.filterUserIds,
-            filterRegex: AyuConfig.filterRegex
+            filterRegex: AyuConfig.filterRegex,
+            maskedPhone: AyuConfig.maskedPhone
         )
     }
 }
@@ -173,7 +176,7 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.toggle(11, 1, "Сохранять удалённые", .keepDeleted, v[4]))
     entries.append(.input(12, 1, "Пометка «удалено»", snapshot.deletedMark.isEmpty ? "нет" : snapshot.deletedMark, .deletedMark))
     entries.append(.input(13, 1, "Пометка «изменено»", snapshot.editedMark.isEmpty ? "стандартная" : snapshot.editedMark, .editedMark))
-    entries.append(.footer(14, 1, "Сообщения, которые удалили другие, остаются в чате на этом устройстве (личные чаты, группы и каналы). У изменённых сообщений в меню появляется «История правок»."))
+    entries.append(.footer(14, 1, "Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
     
     entries.append(.header(20, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
     entries.append(.toggle(21, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
@@ -190,7 +193,8 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.toggle(41, 4, "Отключить рекламу", .ads, v[7]))
     entries.append(.toggle(42, 4, "Активность в чате", .chatActivity, v[12]))
     entries.append(.toggle(44, 4, "Скрывать мой номер", .hidePhone, v[13]))
-    entries.append(.footer(45, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате."))
+    entries.append(.input(45, 4, "Номер вместо настоящего", snapshot.maskedPhone, .maskedPhone))
+    entries.append(.footer(46, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате. Номер вместо настоящего: «Скрывать мой номер» показывает этот номер в профиле и настройках только у тебя; пустое значение возвращает случайный +888."))
     
     entries.append(.header(50, 5, "ЛОКАЛЬНЫЙ PREMIUM"))
     entries.append(.toggle(51, 5, "Локальный Premium", .localPremium, v[8]))
@@ -266,6 +270,9 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
             case .filterRegex:
                 title = "Регулярное выражение"
                 value = AyuConfig.filterRegex
+            case .maskedPhone:
+                title = "Номер, который показывается вместо настоящего"
+                value = AyuConfig.maskedPhone
             }
             presentControllerImpl?(promptController(context: context, text: title, value: value, apply: { result in
                 guard let result = result else {
@@ -281,6 +288,9 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                     AyuConfig.filterUserIds = trimmed
                 case .filterRegex:
                     AyuConfig.filterRegex = trimmed
+                case .maskedPhone:
+                    // Empty input brings the generated "+888 xxxx xxxx" number back.
+                    AyuConfig.maskedPhone = trimmed
                 }
                 statePromise.set(AyuSettingsSnapshot.current())
             }))

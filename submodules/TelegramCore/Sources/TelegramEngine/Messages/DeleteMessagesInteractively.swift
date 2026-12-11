@@ -171,9 +171,29 @@ func deleteMessagesInteractively(transaction: Transaction, stateManager: Account
             }
         }
     }
-    _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: messageIds.map(\.messageId))
+    // Ayu: a message the user deletes stays on this device, tagged as deleted (the server still deletes it as asked
+    // above). Deleting a message that is already tagged removes it here for good.
+    var locallyRemovedIds = messageIds.map(\.messageId)
+    if AyuConfig.keepDeletedMessages {
+        let keepSecret = AyuConfig.keepSecretChatMessages
+        var keptIds: [MessageId] = []
+        var restIds: [MessageId] = []
+        for id in locallyRemovedIds {
+            let isCloud = id.namespace == Namespaces.Message.Cloud
+            let isSecret = id.peerId.namespace == Namespaces.Peer.SecretChat
+            let eligible = (isCloud && !isSecret) || (isSecret && keepSecret)
+            if eligible, let message = transaction.getMessage(id), !message.attributes.contains(where: { $0 is AyuDeletedMessageAttribute }) {
+                keptIds.append(id)
+            } else {
+                restIds.append(id)
+            }
+        }
+        ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: keptIds)
+        locallyRemovedIds = restIds
+    }
+    _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: locallyRemovedIds)
     
-    stateManager?.notifyDeletedMessages(messageIds: messageIds.map(\.messageId))
+    stateManager?.notifyDeletedMessages(messageIds: locallyRemovedIds)
     
     if !uniqueIds.isEmpty && removeIfPossiblyDelivered {
         stateManager?.removePossiblyDeliveredMessages(uniqueIds: uniqueIds)
