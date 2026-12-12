@@ -75,6 +75,10 @@ public func _internal_deleteMessages(transaction: Transaction, mediaBox: MediaBo
 }
 
 func _internal_deleteAllMessagesWithAuthor(transaction: Transaction, mediaBox: MediaBox, peerId: PeerId, authorId: PeerId, namespace: MessageId.Namespace) {
+    // Ayu: "delete all messages of a member" keeps them here. The server's deletion update tags them as deleted instead.
+    if AyuConfig.keepDeletedMessages {
+        return
+    }
     var resourceIds: [MediaResourceId] = []
     transaction.removeAllMessagesWithAuthor(peerId, authorId: authorId, namespace: namespace, forEachMedia: { media in
         addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
@@ -282,6 +286,7 @@ func _internal_deleteReaction(account: Account, messageId: MessageId, authorId: 
 }
 
 func _internal_clearHistory(transaction: Transaction, mediaBox: MediaBox, peerId: PeerId, threadId: Int64?, namespaces: MessageIdNamespaces) {
+    let namespaces = ayuKeepHistoryInsteadOfClearing(transaction: transaction, peerId: peerId, threadId: threadId, minTimestamp: nil, maxTimestamp: nil, namespaces: namespaces)
     if peerId.namespace == Namespaces.Peer.SecretChat {
         var resourceIds: [MediaResourceId] = []
         transaction.withAllMessages(peerId: peerId, { message in
@@ -297,6 +302,7 @@ func _internal_clearHistory(transaction: Transaction, mediaBox: MediaBox, peerId
 }
 
 func _internal_clearHistoryInRange(transaction: Transaction, mediaBox: MediaBox, peerId: PeerId, threadId: Int64?, minTimestamp: Int32, maxTimestamp: Int32, namespaces: MessageIdNamespaces) {
+    let namespaces = ayuKeepHistoryInsteadOfClearing(transaction: transaction, peerId: peerId, threadId: threadId, minTimestamp: minTimestamp, maxTimestamp: maxTimestamp, namespaces: namespaces)
     if peerId.namespace == Namespaces.Peer.SecretChat {
         var resourceIds: [MediaResourceId] = []
         transaction.withAllMessages(peerId: peerId, { message in

@@ -40,3 +40,34 @@ func ayuKeepMessagesInsteadOfDeleting(transaction: Transaction, ids: [MessageId]
         })
     }
 }
+
+/// "Clear history" and "delete chat" with "keep deleted messages" on: tags the stored regular messages of a chat
+/// (optionally only those inside a time range) as deleted instead of clearing them. Returns the namespaces the usual
+/// clearing still has to handle. Secret chats and topics are left entirely to the usual clearing.
+func ayuKeepHistoryInsteadOfClearing(transaction: Transaction, peerId: PeerId, threadId: Int64?, minTimestamp: Int32?, maxTimestamp: Int32?, namespaces: MessageIdNamespaces) -> MessageIdNamespaces {
+    guard AyuConfig.keepDeletedMessages, threadId == nil, peerId.namespace != Namespaces.Peer.SecretChat, namespaces.contains(Namespaces.Message.Cloud) else {
+        return namespaces
+    }
+    var ids: [MessageId] = []
+    transaction.withAllMessages(peerId: peerId, namespace: Namespaces.Message.Cloud, { message in
+        if let minTimestamp = minTimestamp, message.timestamp < minTimestamp {
+            return true
+        }
+        if let maxTimestamp = maxTimestamp, message.timestamp > maxTimestamp {
+            return true
+        }
+        if !message.isAyuDeleted {
+            ids.append(message.id)
+        }
+        return true
+    })
+    ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: ids)
+    switch namespaces {
+    case .all:
+        return .not([Namespaces.Message.Cloud])
+    case let .just(set):
+        return .just(set.subtracting([Namespaces.Message.Cloud]))
+    case let .not(set):
+        return .not(set.union([Namespaces.Message.Cloud]))
+    }
+}
