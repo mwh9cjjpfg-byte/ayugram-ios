@@ -129,6 +129,38 @@ public enum AyuConfig {
         set { defaults.set(newValue, forKey: "ayu.maskedPhone") }
     }
     
+    /// Visual NFT: unique gifts shown only in your own profile on this device. They are not owned, not sent to anyone
+    /// and are always marked "визуал" in the list.
+    public static var visualNft: Bool {
+        get { return (defaults.object(forKey: "ayu.visualNft") as? Bool) ?? false }
+        set { defaults.set(newValue, forKey: "ayu.visualNft") }
+    }
+    
+    public static var visualNftGifts: [StarGift.UniqueGift] {
+        get {
+            guard let data = defaults.data(forKey: "ayu.visualNftGifts"), let list = try? JSONDecoder().decode([StarGift.UniqueGift].self, from: data) else {
+                return []
+            }
+            return list
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: "ayu.visualNftGifts")
+            }
+        }
+    }
+    
+    public static func addVisualNft(_ gift: StarGift.UniqueGift) {
+        var list = self.visualNftGifts
+        list.removeAll(where: { $0.id == gift.id || $0.slug == gift.slug })
+        list.insert(gift, at: 0)
+        self.visualNftGifts = list
+    }
+    
+    public static func isVisualNft(id: Int64) -> Bool {
+        return self.visualNft && self.visualNftGifts.contains(where: { $0.id == id })
+    }
+    
     /// Show "last active in chat with you" next to the status in the chat header.
     public static var showChatActivity: Bool {
         get { return get(.showChatActivity) }

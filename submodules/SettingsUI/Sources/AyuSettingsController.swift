@@ -8,6 +8,7 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 import PromptUI
+import AlertUI
 
 private enum AyuSettingsToggle {
     case readReceipts
@@ -24,6 +25,7 @@ private enum AyuSettingsToggle {
     case bypassCopyProtection
     case chatActivity
     case hidePhone
+    case visualNft
 }
 
 private enum AyuSettingsInput {
@@ -36,6 +38,8 @@ private enum AyuSettingsInput {
 
 private enum AyuSettingsAction {
     case ticTacToe
+    case addNft
+    case clearNfts
 }
 
 private struct AyuSettingsSnapshot: Equatable {
@@ -45,6 +49,7 @@ private struct AyuSettingsSnapshot: Equatable {
     var filterUserIds: String
     var filterRegex: String
     var maskedPhone: String
+    var nftCount: Int
     
     static func current() -> AyuSettingsSnapshot {
         return AyuSettingsSnapshot(
@@ -62,13 +67,15 @@ private struct AyuSettingsSnapshot: Equatable {
                 AyuConfig.allowScreenshots,
                 AyuConfig.bypassCopyProtection,
                 AyuConfig.showChatActivity,
-                AyuConfig.hidePhone
+                AyuConfig.hidePhone,
+                AyuConfig.visualNft
             ],
             deletedMark: AyuConfig.deletedMark,
             editedMark: AyuConfig.editedMark ?? "",
             filterUserIds: AyuConfig.filterUserIds,
             filterRegex: AyuConfig.filterRegex,
-            maskedPhone: AyuConfig.maskedPhone
+            maskedPhone: AyuConfig.maskedPhone,
+            nftCount: AyuConfig.visualNftGifts.count
         )
     }
 }
@@ -205,6 +212,12 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.input(62, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
     entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слова через | , например: реклама|скидка."))
     
+    entries.append(.header(80, 8, "ВИЗУАЛЬНЫЕ NFT"))
+    entries.append(.toggle(81, 8, "Визуальные NFT в моём профиле", .visualNft, v[14]))
+    entries.append(.action(82, 8, "Добавить NFT по ссылке", .addNft))
+    entries.append(.action(83, 8, "Убрать все визуальные NFT (\(snapshot.nftCount))", .clearNfts))
+    entries.append(.footer(84, 8, "NFT из Telegram показываются только в твоём профиле и только на этом устройстве. Их не видят другие, ты ими не владеешь и не можешь их передать. На каждом стоит пометка «визуал», её нельзя убрать. Вставь ссылку вида t.me/nft/Название-123. После добавления заново открой профиль."))
+    
     entries.append(.header(70, 7, "ИГРЫ"))
     entries.append(.action(71, 7, "Крестики-нолики", .ticTacToe))
     
@@ -215,6 +228,7 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
     let statePromise = ValuePromise(AyuSettingsSnapshot.current(), ignoreRepeated: true)
     var presentControllerImpl: ((ViewController) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
+    let nftDisposable = MetaDisposable()
     
     let arguments = AyuSettingsArguments(
         toggle: { toggle, value in
@@ -247,6 +261,8 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 AyuConfig.showChatActivity = value
             case .hidePhone:
                 AyuConfig.hidePhone = value
+            case .visualNft:
+                AyuConfig.visualNft = value
             }
             statePromise.set(AyuSettingsSnapshot.current())
         },
@@ -299,6 +315,35 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
             switch action {
             case .ticTacToe:
                 pushControllerImpl?(AyuTicTacToeController(context: context))
+            case .clearNfts:
+                AyuConfig.visualNftGifts = []
+                statePromise.set(AyuSettingsSnapshot.current())
+            case .addNft:
+                presentControllerImpl?(promptController(context: context, text: "Ссылка на NFT (t.me/nft/Название-123)", value: "", apply: { result in
+                    guard let result = result else {
+                        return
+                    }
+                    var slug = result.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let range = slug.range(of: "/nft/") {
+                        slug = String(slug[range.upperBound...])
+                    }
+                    if let end = slug.firstIndex(where: { $0 == "?" || $0 == "#" || $0 == "/" }) {
+                        slug = String(slug[..<end])
+                    }
+                    if slug.isEmpty {
+                        return
+                    }
+                    nftDisposable.set((context.engine.payments.getUniqueStarGift(slug: slug)
+                    |> deliverOnMainQueue).start(next: { gift in
+                        AyuConfig.addVisualNft(gift)
+                        statePromise.set(AyuSettingsSnapshot.current())
+                        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                        presentControllerImpl?(textAlertController(context: context, title: nil, text: "NFT добавлен как визуальный. Включи переключатель выше и заново открой свой профиль.", actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]))
+                    }, error: { _ in
+                        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                        presentControllerImpl?(textAlertController(context: context, title: nil, text: "Не удалось найти такой NFT. Проверь ссылку.", actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]))
+                    }))
+                }))
             }
         }
     )

@@ -3064,14 +3064,52 @@ private final class ProfileGiftsContextImpl {
     private func pushState() {
         let useMainData = (self.filter == .All && self.sorting == .date) || self.filteredCount == nil
         
-        let effectiveGifts = useMainData ? self.gifts : self.filteredGifts
-        let effectiveCount = useMainData ? self.count : self.filteredCount
+        var visualGifts: [ProfileGiftsContext.State.StarGift] = []
+        if useMainData && self.collectionId == nil && self.peerId == self.account.peerId && AyuConfig.visualNft {
+            let realIds = Set(self.gifts.compactMap { item -> Int64? in
+                if case let .unique(unique) = item.gift {
+                    return unique.id
+                }
+                return nil
+            })
+            for unique in AyuConfig.visualNftGifts where !realIds.contains(unique.id) {
+                visualGifts.append(ProfileGiftsContext.State.StarGift(
+                    gift: .unique(unique),
+                    reference: .slug(slug: unique.slug),
+                    fromPeer: nil,
+                    date: Int32(Date().timeIntervalSince1970),
+                    text: nil,
+                    entities: nil,
+                    nameHidden: true,
+                    savedToProfile: true,
+                    pinnedToTop: false,
+                    convertStars: nil,
+                    canUpgrade: false,
+                    canExportDate: nil,
+                    upgradeStars: nil,
+                    transferStars: nil,
+                    canTransferDate: nil,
+                    canResaleDate: nil,
+                    collectionIds: nil,
+                    prepaidUpgradeHash: nil,
+                    upgradeSeparate: false,
+                    dropOriginalDetailsStars: nil,
+                    number: unique.number,
+                    isRefunded: false,
+                    canCraftAt: nil
+                ))
+            }
+        }
+        
+        let mainGifts = visualGifts + self.gifts
+        let effectiveGifts = useMainData ? mainGifts : self.filteredGifts
+        let effectiveCount: Int32? = useMainData ? self.count.flatMap { $0 + Int32(visualGifts.count) } : self.filteredCount
         let effectiveDataState = useMainData ? self.dataState : self.filteredDataState
         
         let state = ProfileGiftsContext.State(
             filter: self.filter,
             sorting: self.sorting,
-            gifts: self.gifts,
+            gifts: mainGifts,
             filteredGifts: effectiveGifts,
             count: effectiveCount,
             dataState: effectiveDataState,
