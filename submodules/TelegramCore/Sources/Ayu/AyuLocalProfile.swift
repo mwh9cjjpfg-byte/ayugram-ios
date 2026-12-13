@@ -30,8 +30,34 @@ public enum AyuLocalProfile {
         return ids.contains(value)
     }
     
+    private static let giftStatusKey = "ayu.local.emojiStatusGift"
+    
     public static func setEmojiStatus(fileId: Int64?) {
+        defaults.removeObject(forKey: giftStatusKey)
         defaults.set(fileId.flatMap { NSNumber(value: $0) }, forKey: emojiStatusKey)
+    }
+    
+    /// Stores an emoji status of any kind, including a worn collectible gift, so it survives restarts.
+    public static func setEmojiStatus(_ status: PeerEmojiStatus?) {
+        if let status, case let .starGift(id, fileId, title, slug, patternFileId, innerColor, outerColor, patternColor, textColor) = status.content {
+            let value: [String: Any] = [
+                "id": NSNumber(value: id),
+                "fileId": NSNumber(value: fileId),
+                "title": title,
+                "slug": slug,
+                "patternFileId": NSNumber(value: patternFileId),
+                "innerColor": NSNumber(value: innerColor),
+                "outerColor": NSNumber(value: outerColor),
+                "patternColor": NSNumber(value: patternColor),
+                "textColor": NSNumber(value: textColor)
+            ]
+            defaults.set(value, forKey: giftStatusKey)
+            defaults.removeObject(forKey: emojiStatusKey)
+        } else if let status, case let .emoji(fileId) = status.content {
+            self.setEmojiStatus(fileId: fileId)
+        } else {
+            self.setEmojiStatus(fileId: nil)
+        }
     }
     
     public static func setColors(nameColor: Int32?, nameBackgroundEmojiId: Int64?, profileColor: Int32?, profileBackgroundEmojiId: Int64?) {
@@ -51,6 +77,18 @@ public enum AyuLocalProfile {
     }
     
     static func emojiStatus(_ current: PeerEmojiStatus?, for id: PeerId) -> PeerEmojiStatus? {
+        if isOwn(id), let gift = defaults.dictionary(forKey: giftStatusKey),
+           let giftId = (gift["id"] as? NSNumber)?.int64Value,
+           let fileId = (gift["fileId"] as? NSNumber)?.int64Value,
+           let title = gift["title"] as? String,
+           let slug = gift["slug"] as? String,
+           let patternFileId = (gift["patternFileId"] as? NSNumber)?.int64Value,
+           let innerColor = (gift["innerColor"] as? NSNumber)?.int32Value,
+           let outerColor = (gift["outerColor"] as? NSNumber)?.int32Value,
+           let patternColor = (gift["patternColor"] as? NSNumber)?.int32Value,
+           let textColor = (gift["textColor"] as? NSNumber)?.int32Value {
+            return PeerEmojiStatus(content: .starGift(id: giftId, fileId: fileId, title: title, slug: slug, patternFileId: patternFileId, innerColor: innerColor, outerColor: outerColor, patternColor: patternColor, textColor: textColor), expirationDate: nil)
+        }
         if isOwn(id), let number = defaults.object(forKey: emojiStatusKey) as? NSNumber {
             return PeerEmojiStatus(content: .emoji(fileId: number.int64Value), expirationDate: nil)
         }

@@ -17,11 +17,7 @@ private func _internal_setAccountEmojiStatus(account: Account, apiEmojiStatus: A
     let peerId = account.peerId
     let postbox = account.postbox
     if AyuConfig.localPremium {
-        var localFileId: Int64?
-        if let emojiStatus, case let .emoji(fileId) = emojiStatus.content {
-            localFileId = fileId
-        }
-        AyuLocalProfile.setEmojiStatus(fileId: localFileId)
+        AyuLocalProfile.setEmojiStatus(emojiStatus)
         return postbox.transaction { transaction -> Void in
             for file in files {
                 transaction.storeMediaIfNotPresent(media: file)

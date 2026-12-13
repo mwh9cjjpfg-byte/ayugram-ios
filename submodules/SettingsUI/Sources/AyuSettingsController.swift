@@ -40,6 +40,7 @@ private enum AyuSettingsAction {
     case ticTacToe
     case addNft
     case clearNfts
+    case nftConstructor
 }
 
 private struct AyuSettingsSnapshot: Equatable {
@@ -215,6 +216,7 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.header(80, 8, "ВИЗУАЛЬНЫЕ NFT"))
     entries.append(.toggle(81, 8, "Визуальные NFT в моём профиле", .visualNft, v[14]))
     entries.append(.action(82, 8, "Добавить NFT по ссылке", .addNft))
+    entries.append(.action(85, 8, "Конструктор NFT", .nftConstructor))
     entries.append(.action(83, 8, "Убрать все визуальные NFT (\(snapshot.nftCount))", .clearNfts))
     entries.append(.footer(84, 8, "NFT из Telegram показываются только в твоём профиле и только на этом устройстве. Их не видят другие, ты ими не владеешь и не можешь их передать. На каждом стоит пометка «визуал», её нельзя убрать. Вставь ссылку вида t.me/nft/Название-123. После добавления заново открой профиль."))
     
@@ -315,6 +317,8 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
             switch action {
             case .ticTacToe:
                 pushControllerImpl?(AyuTicTacToeController(context: context))
+            case .nftConstructor:
+                pushControllerImpl?(ayuNftConstructorController(context: context))
             case .clearNfts:
                 AyuConfig.visualNftGifts = []
                 statePromise.set(AyuSettingsSnapshot.current())

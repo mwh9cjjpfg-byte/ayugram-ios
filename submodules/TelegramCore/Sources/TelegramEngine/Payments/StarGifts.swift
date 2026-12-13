@@ -1655,6 +1655,12 @@ private func requestStarGiftAddedToProfile(account: Account, reference: StarGift
 }
 
 func _internal_updateStarGiftAddedToProfile(account: Account, reference: StarGiftReference, added: Bool) -> Signal<Never, NoError> {
+    if let slug = AyuConfig.visualNftSlug(reference) {
+        if !added {
+            AyuConfig.removeVisualNft(slug: slug)
+        }
+        return .complete()
+    }
     return requestStarGiftAddedToProfile(account: account, reference: reference, added: added)
     |> ignoreValues
 }
@@ -1834,6 +1840,9 @@ func _internal_dropStarGiftOriginalDetails(account: Account, reference: StarGift
 }
 
 func _internal_transferStarGift(account: Account, prepaid: Bool, reference: StarGiftReference, peerId: EnginePeer.Id) -> Signal<Never, TransferStarGiftError> {
+    if AyuConfig.visualNftSlug(reference) != nil {
+        return .fail(.generic)
+    }
     return account.postbox.transaction { transaction -> (Api.InputPeer, Api.InputSavedStarGift)? in
         guard let inputPeer = transaction.getPeer(peerId).flatMap(apiInputPeer), let starGift = reference.apiStarGiftReference(transaction: transaction) else {
             return nil
@@ -2434,6 +2443,13 @@ private final class ProfileGiftsContextImpl {
     }
     
     func updateStarGiftAddedToProfile(reference: StarGiftReference, added: Bool) {
+        if let slug = AyuConfig.visualNftSlug(reference) {
+            if !added {
+                AyuConfig.removeVisualNft(slug: slug)
+            }
+            self.pushState()
+            return
+        }
         self.actionDisposable.set(
             _internal_updateStarGiftAddedToProfile(account: self.account, reference: reference, added: added).startStrict()
         )
@@ -2646,6 +2662,9 @@ private final class ProfileGiftsContextImpl {
     }
     
     func transferStarGift(prepaid: Bool, reference: StarGiftReference, peerId: EnginePeer.Id) -> Signal<Never, TransferStarGiftError> {
+        if AyuConfig.visualNftSlug(reference) != nil {
+            return .fail(.generic)
+        }
         if let count = self.count {
             self.count = max(0, count - 1)
         }
@@ -3074,7 +3093,7 @@ private final class ProfileGiftsContextImpl {
             })
             for unique in AyuConfig.visualNftGifts where !realIds.contains(unique.id) {
                 visualGifts.append(ProfileGiftsContext.State.StarGift(
-                    gift: .unique(unique),
+                    gift: .unique(unique.withOwner(.peerId(self.account.peerId)).withResellAmounts(nil)),
                     reference: .slug(slug: unique.slug),
                     fromPeer: nil,
                     date: Int32(Date().timeIntervalSince1970),
@@ -4560,6 +4579,9 @@ func _internal_toggleStarGiftsNotifications(account: Account, peerId: EnginePeer
 }
 
 func _internal_updateStarGiftResalePrice(account: Account, reference: StarGiftReference, price: CurrencyAmount?) -> Signal<Never, UpdateStarGiftPriceError> {
+    if AyuConfig.visualNftSlug(reference) != nil {
+        return .fail(.generic)
+    }
     return account.postbox.transaction { transaction in
         return reference.apiStarGiftReference(transaction: transaction)
     }

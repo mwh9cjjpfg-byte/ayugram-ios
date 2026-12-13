@@ -157,6 +157,18 @@ public enum AyuConfig {
         self.visualNftGifts = list
     }
     
+    public static func removeVisualNft(slug: String) {
+        self.visualNftGifts = self.visualNftGifts.filter { $0.slug != slug }
+    }
+    
+    /// The slug of a visual NFT if the reference points at one.
+    public static func visualNftSlug(_ reference: StarGiftReference) -> String? {
+        if case let .slug(slug) = reference, self.visualNftGifts.contains(where: { $0.slug == slug }) {
+            return slug
+        }
+        return nil
+    }
+    
     public static func isVisualNft(id: Int64) -> Bool {
         return self.visualNft && self.visualNftGifts.contains(where: { $0.id == id })
     }
