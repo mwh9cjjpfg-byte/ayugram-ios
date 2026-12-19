@@ -38,6 +38,13 @@ jobs:
               sudo rm -rf "$x" || true
             fi
           done
+          # Some third-party builds (dav1d's cross files) hardcode /Applications/Xcode.app: keep that path pointing at the selected Xcode.
+          if [ "$SELECTED" != "/Applications/Xcode.app" ]; then
+            sudo rm -rf /Applications/Xcode.app
+            sudo ln -sfn "$SELECTED" /Applications/Xcode.app
+          fi
+          ls -la /Applications | grep -i xcode || true
+          ls /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/
           xcrun simctl delete all 2>/dev/null || true
           sudo rm -rf /Library/Developer/CoreSimulator/Volumes/* /Library/Developer/CoreSimulator/Images/* 2>/dev/null || true
           sudo rm -rf "$HOME/Library/Android" "$HOME/Library/Caches" "$HOME/.cache" 2>/dev/null || true
