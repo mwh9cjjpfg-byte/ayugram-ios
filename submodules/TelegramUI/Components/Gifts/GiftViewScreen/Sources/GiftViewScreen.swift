@@ -5105,15 +5105,6 @@ private final class GiftViewSheetContent: CombinedComponent {
                                     title: strings.Gift_Unique_Owner,
                                     component: ownerComponent
                                 ))
-                                if AyuConfig.isVisualNft(id: uniqueGift.id) {
-                                    tableItems.append(.init(
-                                        id: "ayu_visual",
-                                        title: "Статус",
-                                        component: AnyComponent(
-                                            MultilineTextComponent(text: .plain(NSAttributedString(string: "визуал (только у тебя)", font: tableFont, textColor: tableTextColor)))
-                                        )
-                                    ))
-                                }
                             }
                         case let .name(name):
                             tableItems.append(.init(

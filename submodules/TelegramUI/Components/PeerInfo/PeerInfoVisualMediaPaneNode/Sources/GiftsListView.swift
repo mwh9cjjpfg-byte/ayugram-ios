@@ -580,17 +580,7 @@ final class GiftsListView: UIView {
                     // An on-chain listing sent from here carries only its TON price until the server reports the lot.
                     resellAmount = gift.resellAmounts?.first(where: { $0.currency == .stars }) ?? gift.resellAmounts?.first(where: { $0.currency == .ton })
                     
-                    if AyuConfig.isVisualNft(id: gift.id) {
-                        // Permanent mark: a visual NFT is never shown as a real one.
-                        ribbonText = "визуал"
-                        ribbonFont = .generic
-                        for attribute in gift.attributes {
-                            if case let .backdrop(_, _, innerColor, outerColor, _, _, _) = attribute {
-                                ribbonColor = .custom(outerColor, innerColor)
-                                break
-                            }
-                        }
-                    } else if !(gift.resellAmounts ?? []).isEmpty {
+                    if !(gift.resellAmounts ?? []).isEmpty {
                         ribbonText = params.presentationData.strings.PeerInfo_Gifts_Sale
                         ribbonFont = .larger
                         ribbonColor = .green
