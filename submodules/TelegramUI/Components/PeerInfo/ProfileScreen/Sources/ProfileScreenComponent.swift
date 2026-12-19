@@ -1358,7 +1358,33 @@ final class ProfileScreenComponent: Component {
                 }
                 // The rows' text is built in the sentinel colours, the same in both looks; the cards draw it in `cardColors`
                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
-                let infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
+                var infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
+                // AyuGram: the peer's ID as a row of the info card (users, bots, groups, channels, my own profile).
+                if let ayuPeerId = component.data?.peer?.id {
+                    let ayuRawId = ayuPeerId.id._internalGetInt64Value()
+                    let ayuIdText: String
+                    if ayuPeerId.namespace == Namespaces.Peer.CloudChannel {
+                        ayuIdText = "-100\(ayuRawId)"
+                    } else if ayuPeerId.namespace == Namespaces.Peer.CloudGroup {
+                        ayuIdText = "-\(ayuRawId)"
+                    } else {
+                        ayuIdText = "\(ayuRawId)"
+                    }
+                    let ayuRow = ProfileInfoCardView.Row(
+                        id: "ayuId",
+                        label: "ID",
+                        value: NSAttributedString(string: ayuIdText, attributes: ProfileInfoCardView.valueAttributes(color: ProfileInfoCardView.textSentinels.value)),
+                        hasTap: true,
+                        accessibilityLabel: "ID, \(ayuIdText)",
+                        accessibilityMoreLabel: environment.strings.Common_More
+                    )
+                    let ayuInteraction = ProfileRowInteraction(tap: .perform(.copyLink(ayuIdText)), menu: [])
+                    var ayuIndex = 0
+                    if let index = infoRows.lastIndex(where: { $0.row.id == "username" || $0.row.id == "phone" || $0.row.id == "groupLink" }) {
+                        ayuIndex = index + 1
+                    }
+                    infoRows.insert((row: ayuRow, interaction: ayuInteraction), at: ayuIndex)
+                }
                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
                 let infoRowHeights = self.infoCardView.measure(rows: infoRows.map(\.row), width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
                 let encryptionKeyImage = component.data?.encryptionKeyFingerprint.flatMap { secretChatKeyImage($0, size: CGSize(width: 24.0, height: 24.0)) }

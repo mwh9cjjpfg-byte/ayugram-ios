@@ -174,7 +174,7 @@ extension ProfileSnapshot {
             isFake: user.isFake,
             isScam: user.isScam,
             isBlocked: cachedUserData?.isBlocked ?? false,
-            phone: user.phone.flatMap { $0.isEmpty ? nil : formatPhoneNumber(context: context, number: $0) },
+            phone: user.phone.flatMap { $0.isEmpty ? nil : ((AyuConfig.hidePhone && user.id == context.account.peerId) ? AyuConfig.maskedPhone : formatPhoneNumber(context: context, number: $0)) },
             usernames: usernames,
             birthday: birthday,
             about: cachedUserData?.about,

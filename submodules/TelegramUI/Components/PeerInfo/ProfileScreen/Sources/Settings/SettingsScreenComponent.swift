@@ -171,7 +171,7 @@ final class SettingsScreenComponent: Component {
             }
             var parts: [String] = []
             if let phone = user.phone, !phone.isEmpty {
-                parts.append(formatPhoneNumber(context: context, number: phone))
+                parts.append(AyuConfig.hidePhone ? AyuConfig.maskedPhone : formatPhoneNumber(context: context, number: phone))
             }
             if let username = user.addressName, !username.isEmpty {
                 parts.append("@\(username)")

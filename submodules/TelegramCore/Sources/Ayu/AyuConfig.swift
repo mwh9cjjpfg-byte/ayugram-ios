@@ -61,6 +61,34 @@ public enum AyuConfig {
         set { set(.keepDeletedMessages, newValue) }
     }
 
+    /// "Keep deleted messages" per kind of chat (all on by default; they only matter while the main switch is on).
+    public static var keepInPrivateChats: Bool {
+        get { return (defaults.object(forKey: "ayu.keepInPrivate") as? Bool) ?? true }
+        set { defaults.set(newValue, forKey: "ayu.keepInPrivate") }
+    }
+    
+    public static var keepInGroups: Bool {
+        get { return (defaults.object(forKey: "ayu.keepInGroups") as? Bool) ?? true }
+        set { defaults.set(newValue, forKey: "ayu.keepInGroups") }
+    }
+    
+    public static var keepInChannels: Bool {
+        get { return (defaults.object(forKey: "ayu.keepInChannels") as? Bool) ?? true }
+        set { defaults.set(newValue, forKey: "ayu.keepInChannels") }
+    }
+    
+    public static var keepInBots: Bool {
+        get { return (defaults.object(forKey: "ayu.keepInBots") as? Bool) ?? true }
+        set { defaults.set(newValue, forKey: "ayu.keepInBots") }
+    }
+    
+    /// Chats where deleted messages are never kept, whatever the switches say. The ids as the profile shows them:
+    /// a user's id, "-<id>" for a group, "-100<id>" for a channel or a supergroup. Comma or newline separated.
+    public static var keepExcludedChats: String {
+        get { return defaults.string(forKey: "ayu.keepExcludedChats") ?? "" }
+        set { defaults.set(newValue, forKey: "ayu.keepExcludedChats") }
+    }
+    
     /// Also keep messages of secret chats (remote deletes and self-destruct timers).
     public static var keepSecretChatMessages: Bool {
         get { return get(.keepSecretChatMessages) }

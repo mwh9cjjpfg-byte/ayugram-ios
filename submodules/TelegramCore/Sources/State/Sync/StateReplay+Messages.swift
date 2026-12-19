@@ -326,9 +326,25 @@ extension ReplayContext {
     
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
         if AyuConfig.keepDeletedMessages {
-            ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: transaction.messageIdsForGlobalIds(ids))
+            var restGlobalIds: [Int32] = []
+            for globalId in ids {
+                let resolved = transaction.messageIdsForGlobalIds([globalId])
+                if !resolved.isEmpty, let first = resolved.first, ayuShouldKeepDeleted(transaction: transaction, peerId: first.peerId) {
+                    ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: resolved)
+                } else {
+                    restGlobalIds.append(globalId)
+                }
+            }
+            if restGlobalIds.isEmpty {
+                return
+            }
+            applyDeleteMessagesWithGlobalIdsRegular(restGlobalIds)
             return
         }
+        applyDeleteMessagesWithGlobalIdsRegular(ids)
+    }
+    
+    func applyDeleteMessagesWithGlobalIdsRegular(_ ids: [Int32]) {
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
         let attributed = transaction.messageIdsForGlobalIds(ids).count
         var resourceIds: [MediaResourceId] = []
@@ -347,8 +363,8 @@ extension ReplayContext {
     func applyDeleteMessages(_ ids: [MessageId]) {
         if AyuConfig.keepDeletedMessages {
             let keepSecret = AyuConfig.keepSecretChatMessages
-            let keptIds = ids.filter { keepSecret || $0.peerId.namespace != Namespaces.Peer.SecretChat }
-            let removedIds = ids.filter { !keepSecret && $0.peerId.namespace == Namespaces.Peer.SecretChat }
+            let keptIds = ids.filter { (keepSecret || $0.peerId.namespace != Namespaces.Peer.SecretChat) && ayuShouldKeepDeleted(transaction: transaction, peerId: $0.peerId) }
+            let removedIds = ids.filter { !((keepSecret || $0.peerId.namespace != Namespaces.Peer.SecretChat) && ayuShouldKeepDeleted(transaction: transaction, peerId: $0.peerId)) }
             ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: keptIds)
             if removedIds.isEmpty {
                 return

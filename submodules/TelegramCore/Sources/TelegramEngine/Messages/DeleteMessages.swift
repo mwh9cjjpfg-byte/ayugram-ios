@@ -76,7 +76,7 @@ public func _internal_deleteMessages(transaction: Transaction, mediaBox: MediaBo
 
 func _internal_deleteAllMessagesWithAuthor(transaction: Transaction, mediaBox: MediaBox, peerId: PeerId, authorId: PeerId, namespace: MessageId.Namespace) {
     // Ayu: "delete all messages of a member" keeps them here. The server's deletion update tags them as deleted instead.
-    if AyuConfig.keepDeletedMessages {
+    if ayuShouldKeepDeleted(transaction: transaction, peerId: peerId) {
         return
     }
     var resourceIds: [MediaResourceId] = []

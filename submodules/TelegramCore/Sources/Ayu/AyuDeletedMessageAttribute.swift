@@ -1,5 +1,6 @@
 import Foundation
 import Postbox
+import SwiftSignalKit
 
 /// Marks a message that was deleted on the server but kept locally ("keep deleted messages").
 public final class AyuDeletedMessageAttribute: MessageAttribute {
@@ -24,6 +25,63 @@ extension Message {
     }
 }
 
+private final class AyuExcludedCache {
+    var source: String = ""
+    var ids: Set<String> = []
+}
+
+private let ayuExcludedCache = Atomic(value: AyuExcludedCache())
+
+/// The id of a chat as the profile shows it: a user's id, "-<id>" for a group, "-100<id>" for a channel.
+func ayuDisplayId(_ peerId: PeerId) -> String {
+    let raw = peerId.id._internalGetInt64Value()
+    switch peerId.namespace {
+    case Namespaces.Peer.CloudChannel:
+        return "-100\(raw)"
+    case Namespaces.Peer.CloudGroup:
+        return "-\(raw)"
+    default:
+        return "\(raw)"
+    }
+}
+
+/// Whether a message deleted in this chat is kept here: the main switch, the switch of the chat's kind and the
+/// list of excluded chats. Secret chats are left to their own switch, which the callers check.
+func ayuShouldKeepDeleted(transaction: Transaction, peerId: PeerId) -> Bool {
+    if !AyuConfig.keepDeletedMessages {
+        return false
+    }
+    let source = AyuConfig.keepExcludedChats
+    if !source.isEmpty {
+        let excluded = ayuExcludedCache.with { cache -> Set<String> in
+            if cache.source != source {
+                cache.source = source
+                cache.ids = Set(source.components(separatedBy: CharacterSet(charactersIn: ", \n\t;")).filter { !$0.isEmpty })
+            }
+            return cache.ids
+        }
+        if excluded.contains(ayuDisplayId(peerId)) {
+            return false
+        }
+    }
+    switch peerId.namespace {
+    case Namespaces.Peer.CloudGroup:
+        return AyuConfig.keepInGroups
+    case Namespaces.Peer.CloudChannel:
+        if let channel = transaction.getPeer(peerId) as? TelegramChannel, case .broadcast = channel.info {
+            return AyuConfig.keepInChannels
+        }
+        return AyuConfig.keepInGroups
+    case Namespaces.Peer.CloudUser:
+        if let user = transaction.getPeer(peerId) as? TelegramUser, user.botInfo != nil {
+            return AyuConfig.keepInBots
+        }
+        return AyuConfig.keepInPrivateChats
+    default:
+        return true
+    }
+}
+
 /// Instead of removing the messages, tags them with `AyuDeletedMessageAttribute`.
 /// The caller decides whether secret chats are included.
 func ayuKeepMessagesInsteadOfDeleting(transaction: Transaction, ids: [MessageId]) {
@@ -45,7 +103,7 @@ func ayuKeepMessagesInsteadOfDeleting(transaction: Transaction, ids: [MessageId]
 /// (optionally only those inside a time range) as deleted instead of clearing them. Returns the namespaces the usual
 /// clearing still has to handle. Secret chats and topics are left entirely to the usual clearing.
 func ayuKeepHistoryInsteadOfClearing(transaction: Transaction, peerId: PeerId, threadId: Int64?, minTimestamp: Int32?, maxTimestamp: Int32?, namespaces: MessageIdNamespaces) -> MessageIdNamespaces {
-    guard AyuConfig.keepDeletedMessages, threadId == nil, peerId.namespace != Namespaces.Peer.SecretChat, namespaces.contains(Namespaces.Message.Cloud) else {
+    guard ayuShouldKeepDeleted(transaction: transaction, peerId: peerId), threadId == nil, peerId.namespace != Namespaces.Peer.SecretChat, namespaces.contains(Namespaces.Message.Cloud) else {
         return namespaces
     }
     var ids: [MessageId] = []

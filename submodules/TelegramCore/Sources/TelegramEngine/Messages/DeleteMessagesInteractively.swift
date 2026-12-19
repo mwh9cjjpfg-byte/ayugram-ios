@@ -181,7 +181,7 @@ func deleteMessagesInteractively(transaction: Transaction, stateManager: Account
         for id in locallyRemovedIds {
             let isCloud = id.namespace == Namespaces.Message.Cloud
             let isSecret = id.peerId.namespace == Namespaces.Peer.SecretChat
-            let eligible = (isCloud && !isSecret) || (isSecret && keepSecret)
+            let eligible = ((isCloud && !isSecret) || (isSecret && keepSecret)) && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId)
             if eligible, let message = transaction.getMessage(id), !message.attributes.contains(where: { $0 is AyuDeletedMessageAttribute }) {
                 keptIds.append(id)
             } else {
@@ -246,7 +246,7 @@ func _internal_clearHistoryInteractively(postbox: Postbox, peerId: PeerId, threa
                 }
             
                 _internal_clearHistory(transaction: transaction, mediaBox: postbox.mediaBox, peerId: peerId, threadId: threadId, namespaces: .not(Namespaces.Message.allNonRegular))
-                if !AyuConfig.keepDeletedMessages, threadId == nil, let topIndex = topIndex, topIndex.id.id >= 1 {
+                if !ayuShouldKeepDeleted(transaction: transaction, peerId: peerId), threadId == nil, let topIndex = topIndex, topIndex.id.id >= 1 {
                     // The whole cleared range is recorded as recently deleted, as `removeMessagesInRange` records one
                     // (the owner's ruling on M6b's P2): the clear removes only what is stored, and a fill in flight
                     // can bring older messages never stored here, which must not be written under the cleared top.
@@ -261,7 +261,7 @@ func _internal_clearHistoryInteractively(postbox: Postbox, peerId: PeerId, threa
                     cloudChatAddClearHistoryOperation(transaction: transaction, peerId: migrationReference.maxMessageId.peerId, threadId: threadId, explicitTopMessageId: MessageId(peerId: migrationReference.maxMessageId.peerId, namespace: migrationReference.maxMessageId.namespace, id: migrationReference.maxMessageId.id + 1), minTimestamp: nil, maxTimestamp: nil, type: CloudChatClearHistoryType(type))
                     _internal_clearHistory(transaction: transaction, mediaBox: postbox.mediaBox, peerId: migrationReference.maxMessageId.peerId, threadId: threadId, namespaces: .all)
                 }
-                if !AyuConfig.keepDeletedMessages, let topIndex = topIndex {
+                if !ayuShouldKeepDeleted(transaction: transaction, peerId: peerId), let topIndex = topIndex {
                     if peerId.namespace == Namespaces.Peer.CloudUser {
                         var addEmptyMessage = false
                         if threadId == nil {

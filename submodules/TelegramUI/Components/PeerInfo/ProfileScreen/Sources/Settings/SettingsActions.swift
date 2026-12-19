@@ -24,6 +24,7 @@ import SettingsModel
 /// Where a Settings row (or one of its actions) goes: today's `PeerInfoSettingsSection` (`PeerInfoScreen.swift`), for
 /// the Settings tab.
 enum SettingsDestination {
+    case ayuGram
     case avatar
     case edit
     case proxy
@@ -210,6 +211,8 @@ extension SettingsScreen {
             self.trimPush(dataAndStorageController(context: context))
         case .appearance:
             self.trimPush(themeSettingsController(context: context))
+        case .ayuGram:
+            self.trimPush(ayuSettingsController(context: context))
         case .language:
             self.trimPush(LocalizationListController(context: context))
         case .premium:

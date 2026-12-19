@@ -25,7 +25,7 @@ extension SettingsScreen {
                 guard let self else {
                     return
                 }
-                UIPasteboard.general.string = formatPhoneNumber(context: self.context, number: phone)
+                UIPasteboard.general.string = AyuConfig.hidePhone ? AyuConfig.maskedPhone : formatPhoneNumber(context: self.context, number: phone)
                 let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
                 self.present(UndoOverlayController(presentationData: presentationData, content: .copy(text: presentationData.strings.Conversation_PhoneCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
             }))

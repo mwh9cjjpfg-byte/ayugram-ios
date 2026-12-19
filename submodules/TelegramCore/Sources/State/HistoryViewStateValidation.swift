@@ -1046,7 +1046,7 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                                     })
                                 } else {
                                     // Ayu: a message the server no longer has is tagged as deleted instead of removed.
-                                    if AyuConfig.keepDeletedMessages && id.namespace == Namespaces.Message.Cloud {
+                                    if id.namespace == Namespaces.Message.Cloud && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId) {
                                         ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: [id])
                                     } else {
                                         _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
@@ -1255,7 +1255,7 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
                     for id in removedMessageIds {
                         if !validMessageIds.contains(id) {
                             // Ayu: a message the server no longer has is tagged as deleted instead of removed.
-                            if AyuConfig.keepDeletedMessages && id.namespace == Namespaces.Message.Cloud {
+                            if id.namespace == Namespaces.Message.Cloud && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId) {
                                 ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: [id])
                             } else {
                                 _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
@@ -1715,7 +1715,7 @@ extension AccountStateManager.Impl {
             for id in box.absent where !box.answerIds.contains(id) && transaction.messageExists(id: id) {
                 // The server no longer has it, whatever the view's tag (I-1: untagging it kept a ghost, stamped).
                 // Ayu: a message the server no longer has is tagged as deleted instead of removed.
-                if AyuConfig.keepDeletedMessages && id.namespace == Namespaces.Message.Cloud {
+                if id.namespace == Namespaces.Message.Cloud && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId) {
                     ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: [id])
                 } else {
                     _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])

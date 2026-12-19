@@ -35,7 +35,7 @@ enum ProfileMyProfileEditPage {
         }
         var phone = ""
         if case let .user(user) = data?.peer, let number = user.phone {
-            phone = formatPhoneNumber(context: context, number: number)
+            phone = AyuConfig.hidePhone ? AyuConfig.maskedPhone : formatPhoneNumber(context: context, number: number)
         }
         var username = ""
         if let addressName = data?.peer?.addressName, !addressName.isEmpty {

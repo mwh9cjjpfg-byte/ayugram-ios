@@ -26,6 +26,10 @@ private enum AyuSettingsToggle {
     case chatActivity
     case hidePhone
     case visualNft
+    case keepPrivate
+    case keepGroups
+    case keepChannels
+    case keepBots
 }
 
 private enum AyuSettingsInput {
@@ -34,6 +38,7 @@ private enum AyuSettingsInput {
     case filterUserIds
     case filterRegex
     case maskedPhone
+    case keepExcluded
 }
 
 private enum AyuSettingsAction {
@@ -50,6 +55,7 @@ private struct AyuSettingsSnapshot: Equatable {
     var filterUserIds: String
     var filterRegex: String
     var maskedPhone: String
+    var keepExcluded: String
     var nftCount: Int
     
     static func current() -> AyuSettingsSnapshot {
@@ -69,13 +75,18 @@ private struct AyuSettingsSnapshot: Equatable {
                 AyuConfig.bypassCopyProtection,
                 AyuConfig.showChatActivity,
                 AyuConfig.hidePhone,
-                AyuConfig.visualNft
+                AyuConfig.visualNft,
+                AyuConfig.keepInPrivateChats,
+                AyuConfig.keepInGroups,
+                AyuConfig.keepInChannels,
+                AyuConfig.keepInBots
             ],
             deletedMark: AyuConfig.deletedMark,
             editedMark: AyuConfig.editedMark ?? "",
             filterUserIds: AyuConfig.filterUserIds,
             filterRegex: AyuConfig.filterRegex,
             maskedPhone: AyuConfig.maskedPhone,
+            keepExcluded: AyuConfig.keepExcludedChats,
             nftCount: AyuConfig.visualNftGifts.count
         )
     }
@@ -184,7 +195,12 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.toggle(11, 1, "Сохранять удалённые", .keepDeleted, v[4]))
     entries.append(.input(12, 1, "Пометка «удалено»", snapshot.deletedMark.isEmpty ? "нет" : snapshot.deletedMark, .deletedMark))
     entries.append(.input(13, 1, "Пометка «изменено»", snapshot.editedMark.isEmpty ? "стандартная" : snapshot.editedMark, .editedMark))
-    entries.append(.footer(14, 1, "Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
+    entries.append(.toggle(14, 1, "В личных чатах", .keepPrivate, v[15]))
+    entries.append(.toggle(15, 1, "В группах", .keepGroups, v[16]))
+    entries.append(.toggle(16, 1, "В каналах", .keepChannels, v[17]))
+    entries.append(.toggle(17, 1, "В ботах", .keepBots, v[18]))
+    entries.append(.input(18, 1, "Не сохранять в чатах (ID)", snapshot.keepExcluded.isEmpty ? "нет" : snapshot.keepExcluded, .keepExcluded))
+    entries.append(.footer(19, 1, "Четыре переключателя выше работают, пока включён главный. Исключения: ID чатов через запятую, как их показывает профиль (пользователь: 123, группа: -123, канал и супергруппа: -100123). В них удалённое удаляется как обычно. Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
     
     entries.append(.header(20, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
     entries.append(.toggle(21, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
@@ -211,7 +227,7 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.header(60, 6, "ФИЛЬТРЫ"))
     entries.append(.input(61, 6, "Скрыть от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
     entries.append(.input(62, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
-    entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слова через | , например: реклама|скидка."))
+    entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слово как есть или regex; несколько фильтров через ;; (или через |), например: реклама;;скидка. Регистр не важен. После смены заново открой чат."))
     
     entries.append(.header(80, 8, "ВИЗУАЛЬНЫЕ NFT"))
     entries.append(.toggle(81, 8, "Визуальные NFT в моём профиле", .visualNft, v[14]))
@@ -265,6 +281,14 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 AyuConfig.hidePhone = value
             case .visualNft:
                 AyuConfig.visualNft = value
+            case .keepPrivate:
+                AyuConfig.keepInPrivateChats = value
+            case .keepGroups:
+                AyuConfig.keepInGroups = value
+            case .keepChannels:
+                AyuConfig.keepInChannels = value
+            case .keepBots:
+                AyuConfig.keepInBots = value
             }
             statePromise.set(AyuSettingsSnapshot.current())
         },
@@ -286,11 +310,14 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 title = "ID пользователей через запятую"
                 value = AyuConfig.filterUserIds
             case .filterRegex:
-                title = "Регулярное выражение"
+                title = "Слово или regex; несколько — через ;; (после смены откройте чат заново)"
                 value = AyuConfig.filterRegex
             case .maskedPhone:
                 title = "Номер, который показывается вместо настоящего"
                 value = AyuConfig.maskedPhone
+            case .keepExcluded:
+                title = "ID чатов через запятую, где не сохранять удалённое"
+                value = AyuConfig.keepExcludedChats
             }
             presentControllerImpl?(promptController(context: context, text: title, value: value, apply: { result in
                 guard let result = result else {
@@ -309,6 +336,8 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 case .maskedPhone:
                     // Empty input brings the generated "+888 xxxx xxxx" number back.
                     AyuConfig.maskedPhone = trimmed
+                case .keepExcluded:
+                    AyuConfig.keepExcludedChats = trimmed
                 }
                 statePromise.set(AyuSettingsSnapshot.current())
             }))

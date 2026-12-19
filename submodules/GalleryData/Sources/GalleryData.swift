@@ -320,6 +320,14 @@ public func chatMessageGalleryControllerData(
                 }, baseNavigationController: navigationController, actionInteraction: actionInteraction)
                 gallery.temporaryDoNotWaitForReady = autoplayingVideo
                 return .gallery(.single(gallery))
+            } else if message.containsSecretMedia && AyuConfig.keepSelfDestructingMedia && message.id.peerId.namespace != Namespaces.Peer.SecretChat {
+                // Ayu: a view-once photo or video opens in the regular gallery (save, share, no screenshot notice, and the
+                // sender is not told that it was opened) while "keep self-destructing media" is on.
+                let gallery = GalleryController(context: context, source: .standaloneMessage(message, mediaSubject), invertItemOrder: reverseMessageGalleryOrder, streamSingleVideo: stream, fromPlayingVideo: autoplayingVideo, landscape: landscape, timecode: nil, playbackRate: 1.0, synchronousLoad: synchronousLoad, replaceRootController: { [weak navigationController] controller, ready in
+                    navigationController?.replaceTopController(controller, animated: false, ready: ready)
+                }, baseNavigationController: navigationController, actionInteraction: actionInteraction)
+                gallery.temporaryDoNotWaitForReady = autoplayingVideo
+                return .gallery(.single(gallery))
             } else if message.containsSecretMedia {
                 let gallery = SecretMediaPreviewController(context: context, messageId: message.id)
                 return .secretGallery(gallery)
