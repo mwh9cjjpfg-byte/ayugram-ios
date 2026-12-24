@@ -42,10 +42,12 @@ private func ayuVisualMessageMedia(_ message: EngineRawMessage, context: Account
         return message
     }
 
-    var hasher = Hasher()
-    hasher.combine(message.id)
-    hasher.combine(override.fileName)
-    let resourceId = Int64(hasher.finalize())
+    // Stable id between launches, so the file is not stored again after every restart.
+    var hash: UInt64 = 14695981039346656037
+    for byte in override.fileName.utf8 {
+        hash = (hash ^ UInt64(byte)) &* 1099511628211
+    }
+    let resourceId = Int64(bitPattern: hash)
     let resource = LocalFileMediaResource(fileId: resourceId, size: Int64(data.count))
     context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
 

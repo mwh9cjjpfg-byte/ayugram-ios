@@ -1,0 +1,690 @@
+diff --git a/submodules/SettingsUI/Sources/AyuSettingsController.swift b/submodules/SettingsUI/Sources/AyuSettingsController.swift
+index ea02f4e..ec65583 100644
+--- a/submodules/SettingsUI/Sources/AyuSettingsController.swift
++++ b/submodules/SettingsUI/Sources/AyuSettingsController.swift
+@@ -28,6 +28,7 @@ private enum AyuSettingsToggle {
+     case keepGroups
+     case keepChannels
+     case keepBots
++    case visualMessageEditor
+ }
+ 
+ private enum AyuSettingsInput {
+@@ -72,7 +73,8 @@ private struct AyuSettingsSnapshot: Equatable {
+                 AyuConfig.keepInPrivateChats,
+                 AyuConfig.keepInGroups,
+                 AyuConfig.keepInChannels,
+-                AyuConfig.keepInBots
++                AyuConfig.keepInBots,
++                AyuConfig.visualMessageEditor
+             ],
+             deletedMark: AyuConfig.deletedMark,
+             editedMark: AyuConfig.editedMark ?? "",
+@@ -192,37 +194,38 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
+     entries.append(.toggle(16, 1, "В каналах", .keepChannels, v[16]))
+     entries.append(.toggle(17, 1, "В ботах", .keepBots, v[17]))
+     entries.append(.input(18, 1, "Не сохранять в чатах (ID)", snapshot.keepExcluded.isEmpty ? "нет" : snapshot.keepExcluded, .keepExcluded))
+-    entries.append(.footer(19, 1, "Четыре переключателя выше работают, пока включён главный. Исключения: ID чатов через запятую, как их показывает профиль (пользователь: 123, группа: -123, канал и супергруппа: -100123). В них удалённое удаляется как обычно. Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
++    entries.append(.toggle(19, 1, "Визуальное изменение сообщений", .visualMessageEditor, v[18]))
++    entries.append(.footer(29, 1, "Четыре переключателя выше работают, пока включён главный. Исключения: ID чатов через запятую, как их показывает профиль (пользователь: 123, группа: -123, канал и супергруппа: -100123). В них удалённое удаляется как обычно. Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок». Визуальное изменение текста и медиа действует только на этом устройстве."))
+     
+-    entries.append(.header(20, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
+-    entries.append(.toggle(21, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
+-    entries.append(.toggle(22, 2, "Скрыть уведомл. о скрине", .screenshotNotices, v[6]))
+-    entries.append(.footer(23, 2, "Сохранение игнорирует удаление и таймеры самоуничтожения в секретных чатах. Нужен включённый пункт «Сохранять удалённые сообщения»."))
++    entries.append(.header(30, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
++    entries.append(.toggle(31, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
++    entries.append(.toggle(32, 2, "Скрыть уведомл. о скрине", .screenshotNotices, v[6]))
++    entries.append(.footer(33, 2, "Сохранение игнорирует удаление и таймеры самоуничтожения в секретных чатах. Нужен включённый пункт «Сохранять удалённые сообщения»."))
+     
+-    entries.append(.header(30, 3, "СГОРАЮЩИЕ МЕДИА И СКРИНШОТЫ"))
+-    entries.append(.toggle(31, 3, "Сохранять сгорающие", .keepMedia, v[9]))
+-    entries.append(.toggle(32, 3, "Разрешить скриншоты везде", .allowShots, v[10]))
+-    entries.append(.toggle(33, 3, "Пересылка из защищённых", .bypassCopyProtection, v[11]))
+-    entries.append(.footer(34, 3, "Фото, видео и кружки «на один просмотр» остаются после открытия. Открой медиа один раз, чтобы оно скачалось. Последний пункт снимает запрет пересылки, поставленный владельцем канала или группы. Применяй на свою ответственность. После изменения перезапусти приложение."))
++    entries.append(.header(40, 3, "СГОРАЮЩИЕ МЕДИА И СКРИНШОТЫ"))
++    entries.append(.toggle(41, 3, "Сохранять сгорающие", .keepMedia, v[9]))
++    entries.append(.toggle(42, 3, "Разрешить скриншоты везде", .allowShots, v[10]))
++    entries.append(.toggle(43, 3, "Пересылка из защищённых", .bypassCopyProtection, v[11]))
++    entries.append(.footer(44, 3, "Фото, видео и кружки «на один просмотр» остаются после открытия. Открой медиа один раз, чтобы оно скачалось. Последний пункт снимает запрет пересылки, поставленный владельцем канала или группы. Применяй на свою ответственность. После изменения перезапусти приложение."))
+     
+-    entries.append(.header(40, 4, "ПРОЧЕЕ"))
+-    entries.append(.toggle(41, 4, "Отключить рекламу", .ads, v[7]))
+-    entries.append(.toggle(42, 4, "Активность в чате", .chatActivity, v[12]))
+-    entries.append(.toggle(44, 4, "Скрывать мой номер", .hidePhone, v[13]))
+-    entries.append(.input(45, 4, "Номер вместо настоящего", snapshot.maskedPhone, .maskedPhone))
+-    entries.append(.footer(46, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате. Номер вместо настоящего: «Скрывать мой номер» показывает этот номер в профиле и настройках только у тебя; пустое значение возвращает случайный +888."))
++    entries.append(.header(50, 4, "ПРОЧЕЕ"))
++    entries.append(.toggle(51, 4, "Отключить рекламу", .ads, v[7]))
++    entries.append(.toggle(52, 4, "Активность в чате", .chatActivity, v[12]))
++    entries.append(.toggle(54, 4, "Скрывать мой номер", .hidePhone, v[13]))
++    entries.append(.input(55, 4, "Номер вместо настоящего", snapshot.maskedPhone, .maskedPhone))
++    entries.append(.footer(56, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате. Номер вместо настоящего: «Скрывать мой номер» показывает этот номер в профиле и настройках только у тебя; пустое значение возвращает случайный +888."))
+     
+-    entries.append(.header(50, 5, "ЛОКАЛЬНЫЙ PREMIUM"))
+-    entries.append(.toggle(51, 5, "Локальный Premium", .localPremium, v[8]))
+-    entries.append(.footer(52, 5, "Включает Premium-интерфейс только на этом устройстве: эмодзи, реакции, стикеры, эмодзи-статус и цвета профиля. Статус и цвета ставятся обычным способом (Настройки → Изменить профиль), но их видишь только ты. Отправленные Premium-эмодзи и реакции у других выглядят обычными. Чтобы вернуть кнопку покупки Premium, выключи этот пункт и перезапусти приложение."))
++    entries.append(.header(60, 5, "ЛОКАЛЬНЫЙ PREMIUM"))
++    entries.append(.toggle(61, 5, "Локальный Premium", .localPremium, v[8]))
++    entries.append(.footer(62, 5, "Включает Premium-интерфейс только на этом устройстве: эмодзи, реакции, стикеры, эмодзи-статус и цвета профиля. Статус и цвета ставятся обычным способом (Настройки → Изменить профиль), но их видишь только ты. Отправленные Premium-эмодзи и реакции у других выглядят обычными. Чтобы вернуть кнопку покупки Premium, выключи этот пункт и перезапусти приложение."))
+     
+-    entries.append(.header(60, 6, "ФИЛЬТРЫ"))
+-    entries.append(.input(61, 6, "Скрыть от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
+-    entries.append(.input(62, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
+-    entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слово как есть или regex; несколько фильтров через ;; (или через |), например: реклама;;скидка. Регистр не важен. После смены заново открой чат."))
++    entries.append(.header(70, 6, "ФИЛЬТРЫ"))
++    entries.append(.input(71, 6, "Скрыть от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
++    entries.append(.input(72, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
++    entries.append(.footer(73, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слово как есть или regex; несколько фильтров через ;; (или через |), например: реклама;;скидка. Регистр не важен. После смены заново открой чат."))
+     
+-    entries.append(.header(70, 7, "ИГРЫ"))
+-    entries.append(.action(71, 7, "Крестики-нолики", .ticTacToe))
++    entries.append(.header(80, 7, "ИГРЫ"))
++    entries.append(.action(81, 7, "Крестики-нолики", .ticTacToe))
+     
+     return entries
+ }
+@@ -271,6 +274,8 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
+                 AyuConfig.keepInChannels = value
+             case .keepBots:
+                 AyuConfig.keepInBots = value
++            case .visualMessageEditor:
++                AyuConfig.visualMessageEditor = value
+             }
+             statePromise.set(AyuSettingsSnapshot.current())
+         },
+diff --git a/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift b/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
+index 0944dbc..5121c6b 100644
+--- a/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
++++ b/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
+@@ -6,6 +6,7 @@ public enum AyuConfig {
+     private static let defaults = UserDefaults.standard
+ 
+     private enum Key: String {
++        case visualMessageEditor = "ayu.visualMessageEditor"
+         case dontSendReadReceipts = "ayu.dontSendReadReceipts"
+         case dontSendTyping = "ayu.dontSendTyping"
+         case dontSendOnline = "ayu.dontSendOnline"
+@@ -31,6 +32,62 @@ public enum AyuConfig {
+         defaults.set(value, forKey: key.rawValue)
+     }
+ 
++
++    /// Enable local-only visual overrides for message text and attached media.
++    public static var visualMessageEditor: Bool {
++        get { return get(.visualMessageEditor) }
++        set {
++            set(.visualMessageEditor, newValue)
++            NotificationCenter.default.post(name: Notification.Name("AyuVisualMessageEditorChanged"), object: nil)
++        }
++    }
++
++    private static func visualMessageKey(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> String {
++        return "\(accountPeerId):\(peerId):\(namespace):\(messageId)"
++    }
++
++    public static func visualMessageText(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> String? {
++        let values = defaults.dictionary(forKey: "ayu.visualMessageTexts") as? [String: String] ?? [:]
++        return values[visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)]
++    }
++
++    public static func setVisualMessageText(_ text: String?, accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) {
++        let key = visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++        var values = defaults.dictionary(forKey: "ayu.visualMessageTexts") as? [String: String] ?? [:]
++        values[key] = text
++        if text == nil {
++            values.removeValue(forKey: key)
++        }
++        defaults.set(values, forKey: "ayu.visualMessageTexts")
++    }
++
++    public static func visualMediaOverride(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> (fileName: String, mediaType: String)? {
++        let values = defaults.dictionary(forKey: "ayu.visualMessageMedia") as? [String: [String: String]] ?? [:]
++        let key = visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++        guard let value = values[key], let fileName = value["fileName"], let mediaType = value["mediaType"] else {
++            return nil
++        }
++        return (fileName, mediaType)
++    }
++
++    @discardableResult
++    public static func setVisualMediaOverride(fileName: String?, mediaType: String?, accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> String? {
++        let key = visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++        var values = defaults.dictionary(forKey: "ayu.visualMessageMedia") as? [String: [String: String]] ?? [:]
++        let previous = values[key]?["fileName"]
++        if let fileName, let mediaType {
++            values[key] = ["fileName": fileName, "mediaType": mediaType]
++        } else {
++            values.removeValue(forKey: key)
++        }
++        defaults.set(values, forKey: "ayu.visualMessageMedia")
++        return previous
++    }
++
++    public static func hasVisualMessageOverride(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> Bool {
++        return visualMessageText(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId) != nil || visualMediaOverride(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId) != nil
++    }
++
+     /// Do not tell the server that messages were read (no double check mark for the sender).
+     public static var dontSendReadReceipts: Bool {
+         get { return get(.dontSendReadReceipts) }
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift b/submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift
+index 46d9a7f..e70b4c3 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift
+@@ -1,5 +1,6 @@
+ import Foundation
+ import UIKit
++import AVFoundation
+ import AsyncDisplayKit
+ import Display
+ import SwiftSignalKit
+@@ -18,6 +19,88 @@ import ChatMessageStickerItemNode
+ import ChatMessageAnimatedStickerItemNode
+ import ChatMessageBubbleItemNode
+ 
++
++private func ayuVisualMessageMedia(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
++    guard AyuConfig.visualMessageEditor,
++          let override = AyuConfig.visualMediaOverride(accountPeerId: context.account.peerId.toInt64(), peerId: message.id.peerId.toInt64(), namespace: message.id.namespace, messageId: message.id.id),
++          let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
++        return message
++    }
++
++    let url = documents.appendingPathComponent("AyuVisualOverrides", isDirectory: true).appendingPathComponent(override.fileName)
++    guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
++        return message
++    }
++
++    guard let index = message.media.firstIndex(where: { media in
++        if override.mediaType == "image" {
++            return media is TelegramMediaImage
++        } else {
++            return (media as? TelegramMediaFile)?.isVideo == true
++        }
++    }) else {
++        return message
++    }
++
++    var hasher = Hasher()
++    hasher.combine(message.id)
++    hasher.combine(override.fileName)
++    let resourceId = Int64(hasher.finalize())
++    let resource = LocalFileMediaResource(fileId: resourceId, size: Int64(data.count))
++    context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
++
++    var media = message.media
++    if override.mediaType == "image" {
++        guard let image = UIImage(data: data) else {
++            return message
++        }
++        let pixelSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
++        let dimensions = PixelDimensions(pixelSize)
++        let representation = TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
++        let replacement = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: resourceId), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
++        media[index] = replacement
++    } else {
++        let asset = AVURLAsset(url: url)
++        let duration = asset.duration.seconds.isFinite ? max(0.1, asset.duration.seconds) : 1.0
++        let videoTrack = asset.tracks(withMediaType: .video).first
++        let rawVideoSize = videoTrack?.naturalSize ?? CGSize(width: 1280.0, height: 720.0)
++        let transformedVideoSize = videoTrack.map { rawVideoSize.applying($0.preferredTransform) } ?? rawVideoSize
++        let videoSize = CGSize(width: abs(transformedVideoSize.width), height: abs(transformedVideoSize.height))
++        let dimensions = PixelDimensions(videoSize)
++        let thumbnailGenerator = AVAssetImageGenerator(asset: asset)
++        thumbnailGenerator.appliesPreferredTrackTransform = true
++        let thumbnailData = (try? thumbnailGenerator.copyCGImage(at: CMTime(seconds: 0.1, preferredTimescale: 600), actualTime: nil)).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.65) }
++        let fileExtension = url.pathExtension.lowercased()
++        let mimeType = fileExtension == "mov" ? "video/quicktime" : (fileExtension == "m4v" ? "video/x-m4v" : "video/mp4")
++        let replacement = TelegramMediaFile(
++            fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: resourceId),
++            partialReference: nil,
++            resource: resource,
++            previewRepresentations: [],
++            videoThumbnails: [],
++            immediateThumbnailData: thumbnailData,
++            mimeType: mimeType,
++            size: Int64(data.count),
++            attributes: [
++                .FileName(fileName: url.lastPathComponent),
++                .Video(duration: duration, size: dimensions, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)
++            ],
++            alternativeRepresentations: []
++        )
++        media[index] = replacement
++    }
++    return message.withUpdatedMedia(media)
++}
++
++private func ayuVisualMessageContent(_ content: ChatMessageItemContent, context: AccountContext) -> ChatMessageItemContent {
++    switch content {
++    case let .message(message, read, selection, attributes, location):
++        return .message(message: ayuVisualMessageMedia(message, context: context), read: read, selection: selection, attributes: attributes, location: location)
++    case let .group(messages):
++        return .group(messages: messages.map { (ayuVisualMessageMedia($0.0, context: context), $0.1, $0.2, $0.3, $0.4) })
++    }
++}
++
+ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible {
+     public let presentationData: ChatPresentationData
+     public let context: AccountContext
+@@ -106,12 +189,13 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+     }
+     
+     public init(presentationData: ChatPresentationData, context: AccountContext, chatLocation: ChatLocation, associatedData: ChatMessageItemAssociatedData, controllerInteraction: ChatControllerInteraction, content: ChatMessageItemContent, disableDate: Bool = false, additionalContent: ChatMessageItemAdditionalContent? = nil) {
++        let effectiveContent = ayuVisualMessageContent(content, context: context)
+         self.presentationData = presentationData
+         self.context = context
+         self.chatLocation = chatLocation
+         self.associatedData = associatedData
+         self.controllerInteraction = controllerInteraction
+-        self.content = content
++        self.content = effectiveContent
+         self.disableDate = disableDate || !controllerInteraction.chatIsRotated
+         self.additionalContent = additionalContent
+         
+@@ -119,14 +203,14 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+         if case .messageOptions = associatedData.subject {
+             isMessageOptions = true
+         }
+-        let bubbleStyle = chatMessageBubbleStyle(bubbleMode: presentationData.chatBubbleCorners.bubbleMode, isMessageOptions: isMessageOptions, incoming: content.effectivelyIncoming(context.account.peerId, associatedData: associatedData), message: content.firstMessage)
++        let bubbleStyle = chatMessageBubbleStyle(bubbleMode: presentationData.chatBubbleCorners.bubbleMode, isMessageOptions: isMessageOptions, incoming: effectiveContent.effectivelyIncoming(context.account.peerId, associatedData: associatedData), message: effectiveContent.firstMessage)
+         self.bubbleStyle = bubbleStyle
+         
+         var avatarHeader: ChatMessageAvatarHeader?
+-        let incoming = content.effectivelyIncoming(self.context.account.peerId)
+-        let isEphemeralMessage = Namespaces.Message.allEphemeral.contains(content.firstMessage.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(content.firstMessage.id.namespace)
++        let incoming = effectiveContent.effectivelyIncoming(self.context.account.peerId)
++        let isEphemeralMessage = Namespaces.Message.allEphemeral.contains(effectiveContent.firstMessage.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(effectiveContent.firstMessage.id.namespace)
+         let isEphemeralBroadcastMessage: Bool
+-        if isEphemeralMessage, let channel = content.firstMessage.peers[content.firstMessage.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
++        if isEphemeralMessage, let channel = effectiveContent.firstMessage.peers[effectiveContent.firstMessage.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
+             isEphemeralBroadcastMessage = true
+         } else {
+             isEphemeralBroadcastMessage = false
+@@ -135,70 +219,70 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+         var effectiveAuthor: EngineRawPeer?
+         var displayAuthorInfo: Bool
+         
+-        let messagePeerId: EnginePeer.Id = chatLocation.peerId ?? content.firstMessage.id.peerId
++        let messagePeerId: EnginePeer.Id = chatLocation.peerId ?? effectiveContent.firstMessage.id.peerId
+         var headerSeparableThreadId: Int64?
+         var headerDisplayPeer: ChatMessageDateHeader.HeaderData?
+         
+         do {
+             let peerId = messagePeerId
+             if peerId.isRepliesOrSavedMessages(accountPeerId: context.account.peerId) {
+-                if let forwardInfo = content.firstMessage.forwardInfo {
++                if let forwardInfo = effectiveContent.firstMessage.forwardInfo {
+                     effectiveAuthor = forwardInfo.author
+                     if effectiveAuthor == nil, let authorSignature = forwardInfo.authorSignature  {
+                         effectiveAuthor = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.Empty, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(authorSignature.persistentHashValue % 32))), accessHash: nil, firstName: authorSignature, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+                     }
+                 }
+-                if let sourceAuthorInfo = content.firstMessage.sourceAuthorInfo {
+-                    if let originalAuthor = sourceAuthorInfo.originalAuthor, let peer = content.firstMessage.peers[originalAuthor] {
++                if let sourceAuthorInfo = effectiveContent.firstMessage.sourceAuthorInfo {
++                    if let originalAuthor = sourceAuthorInfo.originalAuthor, let peer = effectiveContent.firstMessage.peers[originalAuthor] {
+                         effectiveAuthor = peer
+                     } else if let authorSignature = sourceAuthorInfo.originalAuthorName {
+                         effectiveAuthor = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.Empty, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(authorSignature.persistentHashValue % 32))), accessHash: nil, firstName: authorSignature, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+                     }
+                 }
+                 if peerId.isVerificationCodes && effectiveAuthor == nil {
+-                    effectiveAuthor = content.firstMessage.author
++                    effectiveAuthor = effectiveContent.firstMessage.author
+                 }
+                 displayAuthorInfo = incoming && effectiveAuthor != nil
+             } else {
+-                effectiveAuthor = content.firstMessage.author
+-                for attribute in content.firstMessage.attributes {
++                effectiveAuthor = effectiveContent.firstMessage.author
++                for attribute in effectiveContent.firstMessage.attributes {
+                     if let attribute = attribute as? SourceReferenceMessageAttribute {
+-                        effectiveAuthor = content.firstMessage.peers[attribute.messageId.peerId]
++                        effectiveAuthor = effectiveContent.firstMessage.peers[attribute.messageId.peerId]
+                         break
+                     }
+                 }
+                 displayAuthorInfo = incoming && peerId.isGroupOrChannel && effectiveAuthor != nil
+                 
+-                if let _ = content.firstMessage.guestChatAttribute {
++                if let _ = effectiveContent.firstMessage.guestChatAttribute {
+                     displayAuthorInfo = true
+                 }
+                 
+                 // Without bubbles, in a chat with a person their avatar and name head their runs, as in a group, so their
+                 // side reads apart from yours; the item nodes keep the avatar column clear from the same answer.
+-                if bubbleStyle.isBubbleless, chatMessageBubblelessPrivateChatHasAvatar(style: bubbleStyle, isPreview: presentationData.isPreview, chatPeer: content.firstMessage.peers[peerId].flatMap({ EnginePeer($0) })) {
++                if bubbleStyle.isBubbleless, chatMessageBubblelessPrivateChatHasAvatar(style: bubbleStyle, isPreview: presentationData.isPreview, chatPeer: effectiveContent.firstMessage.peers[peerId].flatMap({ EnginePeer($0) })) {
+                     displayAuthorInfo = effectiveAuthor != nil
+                 }
+                 
+-                if let chatPeer = content.firstMessage.peers[content.firstMessage.id.peerId], chatPeer.isForumOrMonoForum {
++                if let chatPeer = effectiveContent.firstMessage.peers[effectiveContent.firstMessage.id.peerId], chatPeer.isForumOrMonoForum {
+                     if case .replyThread = chatLocation {
+                         if chatPeer.isMonoForum && chatLocation.threadId != context.account.peerId.toInt64() {
+                             displayAuthorInfo = false
+                         }
+                     } else {
+                         if chatPeer.isMonoForum {
+-                            if let chatPeer = chatPeer as? TelegramChannel, let linkedMonoforumId = chatPeer.linkedMonoforumId, let mainChannel = content.firstMessage.peers[linkedMonoforumId] as? TelegramChannel, mainChannel.hasPermission(.manageDirect) {
+-                                headerSeparableThreadId = content.firstMessage.threadId
++                            if let chatPeer = chatPeer as? TelegramChannel, let linkedMonoforumId = chatPeer.linkedMonoforumId, let mainChannel = effectiveContent.firstMessage.peers[linkedMonoforumId] as? TelegramChannel, mainChannel.hasPermission(.manageDirect) {
++                                headerSeparableThreadId = effectiveContent.firstMessage.threadId
+                                 
+-                                if let threadId = content.firstMessage.threadId, let peer = content.firstMessage.peers[EnginePeer.Id(threadId)] {
++                                if let threadId = effectiveContent.firstMessage.threadId, let peer = effectiveContent.firstMessage.peers[EnginePeer.Id(threadId)] {
+                                     headerDisplayPeer = ChatMessageDateHeader.HeaderData(contents: .peer(EnginePeer(peer)))
+                                 }
+                             }
+-                        } else if let threadId = content.firstMessage.threadId {
+-                            if let threadInfo = content.firstMessage.associatedThreadInfo {
+-                                headerSeparableThreadId = content.firstMessage.threadId
++                        } else if let threadId = effectiveContent.firstMessage.threadId {
++                            if let threadInfo = effectiveContent.firstMessage.associatedThreadInfo {
++                                headerSeparableThreadId = effectiveContent.firstMessage.threadId
+                                 headerDisplayPeer = ChatMessageDateHeader.HeaderData(contents: .thread(id: threadId, info: threadInfo))
+-                            } else if content.firstMessage.threadId == EngineMessage.newTopicThreadId {
+-                                headerSeparableThreadId = content.firstMessage.threadId
++                            } else if effectiveContent.firstMessage.threadId == EngineMessage.newTopicThreadId {
++                                headerSeparableThreadId = effectiveContent.firstMessage.threadId
+                                 headerDisplayPeer = ChatMessageDateHeader.HeaderData(contents: .thread(id: threadId, info: EngineRawMessage.AssociatedThreadInfo(
+                                     title: presentationData.strings.Chat_MessageHeaderBotNewThread,
+                                     icon: nil,
+@@ -219,7 +303,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+             isScheduledMessages = true
+         }
+         
+-        self.dateHeader = ChatMessageDateHeader(timestamp: content.index.timestamp, separableThreadId: nil, scheduled: isScheduledMessages, displayHeader: nil, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { timestamp, alreadyThere in
++        self.dateHeader = ChatMessageDateHeader(timestamp: effectiveContent.index.timestamp, separableThreadId: nil, scheduled: isScheduledMessages, displayHeader: nil, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { timestamp, alreadyThere in
+             var calendar = NSCalendar.current
+             calendar.timeZone = TimeZone(abbreviation: "UTC")!
+             let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+@@ -231,7 +315,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+         })
+         
+         if let headerSeparableThreadId, let headerDisplayPeer, !(associatedData.subject?.isService ?? false) {
+-            self.topicHeader = ChatMessageDateHeader(timestamp: content.index.timestamp, separableThreadId: headerSeparableThreadId, scheduled: false, displayHeader: headerDisplayPeer, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { _, _ in
++            self.topicHeader = ChatMessageDateHeader(timestamp: effectiveContent.index.timestamp, separableThreadId: headerSeparableThreadId, scheduled: false, displayHeader: headerDisplayPeer, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { _, _ in
+                 controllerInteraction.updateChatLocationThread(headerSeparableThreadId, nil)
+             })
+         } else {
+@@ -239,7 +323,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+         }
+         
+         if displayAuthorInfo {
+-            let message = content.firstMessage
++            let message = effectiveContent.firstMessage
+             // Without bubbles a service message, expired media included, has no avatar beside it.
+             var hasActionMedia = bubbleStyle == .bubblelessService
+             for media in message.media {
+@@ -281,7 +365,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+                     var storyStats: EnginePeerStoryStats?
+                     if case .peer(id: context.account.peerId) = chatLocation {
+                     } else {
+-                        switch content {
++                        switch effectiveContent {
+                         case let .message(_, _, _, attributes, _):
+                             storyStats = attributes.authorStoryStats
+                         case let .group(messages):
+@@ -289,7 +373,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
+                         }
+                     }
+                     
+-                    avatarHeader = ChatMessageAvatarHeader(timestamp: content.index.timestamp, peerId: effectiveAuthor.id, peer: EnginePeer(effectiveAuthor), messageReference: MessageReference(message), message: EngineMessage(message), presentationData: presentationData, context: context, controllerInteraction: controllerInteraction, storyStats: storyStats)
++                    avatarHeader = ChatMessageAvatarHeader(timestamp: effectiveContent.index.timestamp, peerId: effectiveAuthor.id, peer: EnginePeer(effectiveAuthor), messageReference: MessageReference(message), message: EngineMessage(message), presentationData: presentationData, context: context, controllerInteraction: controllerInteraction, storyStats: storyStats)
+                 }
+             }
+         }
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
+index 6ef950d..d48af06 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift
+@@ -392,8 +392,11 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
+                     rawText = story.text
+                     messageEntities = story.entities
+                 } else {
++                    let visualTextOverride = AyuConfig.visualMessageEditor ? AyuConfig.visualMessageText(accountPeerId: item.context.account.peerId.toInt64(), peerId: item.message.id.peerId.toInt64(), namespace: item.message.id.namespace, messageId: item.message.id.id) : nil
+                     if let updatingMedia = item.attributes.updatingMedia {
+                         rawText = updatingMedia.text
++                    } else if let visualTextOverride {
++                        rawText = visualTextOverride
+                     } else {
+                         rawText = item.message.text
+                     }
+@@ -417,6 +420,8 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
+                     
+                     if let updatingMedia = item.attributes.updatingMedia {
+                         messageEntities = updatingMedia.entities?.entities ?? []
++                    } else if visualTextOverride != nil {
++                        messageEntities = nil
+                     }
+                     
+                     let translateToLanguage = item.associatedData.translateToLanguage
+@@ -426,7 +431,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
+                     }
+                     
+                     if let subject = item.associatedData.subject, case .messageOptions = subject {
+-                    } else if !item.message.text.isEmpty && incoming {
++                    } else if visualTextOverride == nil && !item.message.text.isEmpty && incoming {
+                         if translateToLanguage != nil || isSummarized {
+                             isTranslating = true
+                         }
+diff --git a/submodules/TelegramUI/Sources/ChatController.swift b/submodules/TelegramUI/Sources/ChatController.swift
+index 51ea8df..8e0f9bf 100644
+--- a/submodules/TelegramUI/Sources/ChatController.swift
++++ b/submodules/TelegramUI/Sources/ChatController.swift
+@@ -250,7 +250,11 @@ struct ScrolledToMessageId: Equatable {
+     var allowedReplacementDirection: AllowedReplacementDirections
+ }
+ 
+-public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {    
++public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {
++    var visualMessagePickerTarget: EngineMessage.Id?
++    var visualMessagePickerIsVideo = false
++    var visualEditorSettingsObserver: NSObjectProtocol?
++
+     var validLayout: ContainerViewLayout?
+     
+     public weak var parentController: ViewController?
+@@ -829,6 +833,23 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+         self.moreBarButton.isUserInteractionEnabled = true
+         
+         super.init(context: context, navigationBarPresentationData: navigationBarPresentationData)
++
++        self.visualEditorSettingsObserver = NotificationCenter.default.addObserver(forName: Notification.Name("AyuVisualMessageEditorChanged"), object: nil, queue: .main, using: { [weak self] _ in
++            guard let self, self.isNodeLoaded else {
++                return
++            }
++            var messageIds = Set<MessageId>()
++            self.chatDisplayNode.historyNode.forEachVisibleMessageItemNode { itemNode in
++                if let item = itemNode.item {
++                    for (message, _) in item.content {
++                        messageIds.insert(message.id)
++                    }
++                }
++            }
++            for messageId in messageIds {
++                self.chatDisplayNode.historyNode.requestMessageUpdate(messageId)
++            }
++        })
+         
+         self._hasGlassStyle = true
+         
+@@ -6973,6 +6994,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+         }
+ 
+         self.richTextCheckboxCompletionObserver?.dispose()
++        if let visualEditorSettingsObserver = self.visualEditorSettingsObserver {
++            NotificationCenter.default.removeObserver(visualEditorSettingsObserver)
++        }
+         for (_, timer) in self.richTextCheckboxDebounceTimers {
+             timer.invalidate()
+         }
+diff --git a/submodules/TelegramUI/Sources/ChatControllerOpenAttachmentMenu.swift b/submodules/TelegramUI/Sources/ChatControllerOpenAttachmentMenu.swift
+index 5940208..78f25f5 100644
+--- a/submodules/TelegramUI/Sources/ChatControllerOpenAttachmentMenu.swift
++++ b/submodules/TelegramUI/Sources/ChatControllerOpenAttachmentMenu.swift
+@@ -36,6 +36,8 @@ import Camera
+ import ComposeTodoScreen
+ import ComposePollScreen
+ import Photos
++import PhotosUI
++import UniformTypeIdentifiers
+ import AttachmentFileController
+ import RichTextAttachmentScreen
+ import RichTextEditorMessageConversion
+@@ -2640,3 +2642,72 @@ extension ChatControllerImpl {
+         self.push(controller)
+     }
+ }
++
++
++// MARK: - AyuGram local visual media replacement
++
++@available(iOS 14.0, *)
++extension ChatControllerImpl: PHPickerViewControllerDelegate {
++    func presentVisualMessageMediaPicker(messageId: EngineMessage.Id, isVideo: Bool) {
++        var configuration = PHPickerConfiguration(photoLibrary: .shared())
++        configuration.filter = isVideo ? .videos : .images
++        configuration.selectionLimit = 1
++
++        let picker = PHPickerViewController(configuration: configuration)
++        picker.delegate = self
++        self.visualMessagePickerTarget = messageId
++        self.visualMessagePickerIsVideo = isVideo
++        self.present(picker, animated: true)
++    }
++
++    public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
++        let target = self.visualMessagePickerTarget
++        let isVideo = self.visualMessagePickerIsVideo
++        self.visualMessagePickerTarget = nil
++        self.dismiss(animated: true)
++
++        guard let target, let result = results.first else {
++            return
++        }
++
++        let typeIdentifier = isVideo ? UTType.movie.identifier : UTType.image.identifier
++        result.itemProvider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { [weak self] sourceUrl, error in
++            guard let self, let sourceUrl, error == nil else {
++                return
++            }
++
++            let fileManager = FileManager.default
++            guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
++                return
++            }
++            let directory = documents.appendingPathComponent("AyuVisualOverrides", isDirectory: true)
++            do {
++                try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
++                var fileExtension = sourceUrl.pathExtension
++                if fileExtension.isEmpty {
++                    fileExtension = isVideo ? "mov" : "jpg"
++                }
++                let fileName = "\(UUID().uuidString).\(fileExtension)"
++                let destination = directory.appendingPathComponent(fileName)
++                try fileManager.copyItem(at: sourceUrl, to: destination)
++
++                DispatchQueue.main.async {
++                    let oldFileName = AyuConfig.setVisualMediaOverride(
++                        fileName: fileName,
++                        mediaType: isVideo ? "video" : "image",
++                        accountPeerId: self.context.account.peerId.toInt64(),
++                        peerId: target.peerId.toInt64(),
++                        namespace: target.namespace,
++                        messageId: target.id
++                    )
++                    if let oldFileName, oldFileName != fileName {
++                        try? fileManager.removeItem(at: directory.appendingPathComponent(oldFileName))
++                    }
++                    self.controllerInteraction?.requestMessageUpdate(target, false, nil)
++                }
++            } catch {
++                return
++            }
++        }
++    }
++}
+diff --git a/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift b/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
+index 44091b1..f4cfb10 100644
+--- a/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
++++ b/submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift
+@@ -3,6 +3,7 @@ import UIKit
+ import TelegramCore
+ import AsyncDisplayKit
+ import Display
++import PromptUI
+ import UIKit
+ import SwiftSignalKit
+ import MobileCoreServices
+@@ -1233,6 +1234,67 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
+             })))
+         }
+ 
++
++        if AyuConfig.visualMessageEditor, messages.count == 1, !isAction {
++            let accountPeerId = context.account.peerId.toInt64()
++            let peerId = message.id.peerId.toInt64()
++            let namespace = message.id.namespace
++            let messageId = message.id.id
++            let visualText = AyuConfig.visualMessageText(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++            let visualMedia = message.media.first(where: { $0 is TelegramMediaImage || (($0 as? TelegramMediaFile)?.isVideo == true) })
++            let hasVisualOverride = AyuConfig.hasVisualMessageOverride(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++
++            if visualMedia != nil {
++                let isVideo = (visualMedia as? TelegramMediaFile)?.isVideo == true
++                actions.append(.action(ContextMenuActionItem(text: "Изменить визуально", icon: { theme in
++                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
++                }, action: { _, f in
++                    f(.dismissWithoutContent)
++                    if #available(iOS 14.0, *) {
++                        (interfaceInteraction.chatController() as? ChatControllerImpl)?.presentVisualMessageMediaPicker(messageId: message.id, isVideo: isVideo)
++                    }
++                })))
++                if !message.text.isEmpty {
++                    actions.append(.action(ContextMenuActionItem(text: "Изменить подпись визуально", icon: { theme in
++                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
++                    }, action: { _, f in
++                        f(.dismissWithoutContent)
++                        let prompt = promptController(context: context, text: "Изменить подпись визуально", value: visualText ?? message.text, placeholder: nil, characterLimit: 4096, apply: { value in
++                            guard let value else { return }
++                            AyuConfig.setVisualMessageText(value, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++                            controllerInteraction.requestMessageUpdate(message.id, false, nil)
++                        })
++                        controllerInteraction.presentController(prompt, nil)
++                    })))
++                }
++            } else if !message.text.isEmpty {
++                actions.append(.action(ContextMenuActionItem(text: "Изменить визуально", icon: { theme in
++                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
++                }, action: { _, f in
++                    f(.dismissWithoutContent)
++                    let prompt = promptController(context: context, text: "Изменить визуально", value: visualText ?? message.text, placeholder: nil, characterLimit: 4096, apply: { value in
++                        guard let value else { return }
++                        AyuConfig.setVisualMessageText(value, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++                        controllerInteraction.requestMessageUpdate(message.id, false, nil)
++                    })
++                    controllerInteraction.presentController(prompt, nil)
++                })))
++            }
++
++            if hasVisualOverride {
++                actions.append(.action(ContextMenuActionItem(text: "Вернуть к оригиналу", icon: { theme in
++                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Back"), color: theme.actionSheet.primaryTextColor)
++                }, action: { _, f in
++                    f(.dismissWithoutContent)
++                    AyuConfig.setVisualMessageText(nil, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
++                    if let oldFileName = AyuConfig.setVisualMediaOverride(fileName: nil, mediaType: nil, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId) {
++                        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("AyuVisualOverrides", isDirectory: true)
++                        try? FileManager.default.removeItem(at: directory.appendingPathComponent(oldFileName))
++                    }
++                    controllerInteraction.requestMessageUpdate(message.id, false, nil)
++                })))
++            }
++        }
+         
+         if let ayuHistory = messages[0].attributes.first(where: { $0 is AyuEditHistoryMessageAttribute }) as? AyuEditHistoryMessageAttribute, !ayuHistory.texts.isEmpty, ayuHistory.texts.count == ayuHistory.dates.count {
+             actions.append(.action(ContextMenuActionItem(text: "История правок", icon: { theme in

@@ -2657,14 +2657,14 @@ extension ChatControllerImpl: PHPickerViewControllerDelegate {
         picker.delegate = self
         self.visualMessagePickerTarget = messageId
         self.visualMessagePickerIsVideo = isVideo
-        self.present(picker, animated: true)
+        self.view.window?.rootViewController?.present(picker, animated: true)
     }
 
     public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         let target = self.visualMessagePickerTarget
         let isVideo = self.visualMessagePickerIsVideo
         self.visualMessagePickerTarget = nil
-        self.dismiss(animated: true)
+        picker.dismiss(animated: true)
 
         guard let target, let result = results.first else {
             return

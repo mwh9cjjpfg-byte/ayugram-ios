@@ -1,0 +1,812 @@
+diff --git a/submodules/SettingsUI/Sources/AyuNftConstructor.swift b/submodules/SettingsUI/Sources/AyuNftConstructor.swift
+deleted file mode 100644
+index 84786e024..000000000
+--- a/submodules/SettingsUI/Sources/AyuNftConstructor.swift
++++ /dev/null
+@@ -1,374 +0,0 @@
+-import Foundation
+-import UIKit
+-import Display
+-import SwiftSignalKit
+-import TelegramCore
+-import TelegramPresentationData
+-import ItemListUI
+-import PresentationDataUtils
+-import AccountContext
+-import PromptUI
+-import AlertUI
+-
+-// MARK: - Generic picker list
+-
+-private enum AyuNftPickerEntry: ItemListNodeEntry {
+-    case option(Int32, String, String)
+-
+-    var section: ItemListSectionId {
+-        return 0
+-    }
+-
+-    var stableId: Int32 {
+-        switch self {
+-        case let .option(index, _, _):
+-            return index
+-        }
+-    }
+-
+-    static func ==(lhs: AyuNftPickerEntry, rhs: AyuNftPickerEntry) -> Bool {
+-        switch (lhs, rhs) {
+-        case let (.option(a, b, c), .option(d, e, f)):
+-            return a == d && b == e && c == f
+-        }
+-    }
+-
+-    static func <(lhs: AyuNftPickerEntry, rhs: AyuNftPickerEntry) -> Bool {
+-        return lhs.stableId < rhs.stableId
+-    }
+-
+-    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+-        let select = arguments as! (Int32) -> Void
+-        switch self {
+-        case let .option(index, title, label):
+-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+-                select(index)
+-            })
+-        }
+-    }
+-}
+-
+-private func ayuNftPickerController(context: AccountContext, title: String, options: [(String, String)], completion: @escaping (Int) -> Void) -> ViewController {
+-    var dismissImpl: (() -> Void)?
+-    let select: (Int32) -> Void = { index in
+-        completion(Int(index))
+-        dismissImpl?()
+-    }
+-    let signal = context.sharedContext.presentationData
+-    |> map { presentationData -> (ItemListControllerState, (ItemListNodeState, Any)) in
+-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+-        var entries: [AyuNftPickerEntry] = []
+-        for i in 0 ..< options.count {
+-            entries.append(.option(Int32(i), options[i].0, options[i].1))
+-        }
+-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
+-        return (controllerState, (listState, select))
+-    }
+-    let controller = ItemListController(context: context, state: signal)
+-    dismissImpl = { [weak controller] in
+-        controller?.dismiss()
+-    }
+-    return controller
+-}
+-
+-// MARK: - Constructor screen
+-
+-private final class AyuNftConstructorData {
+-    var baseGifts: [StarGift.Gift] = []
+-    var base: StarGift.Gift?
+-    var models: [StarGift.UniqueGift.Attribute] = []
+-    var patterns: [StarGift.UniqueGift.Attribute] = []
+-    var backdrops: [StarGift.UniqueGift.Attribute] = []
+-    var model: StarGift.UniqueGift.Attribute?
+-    var pattern: StarGift.UniqueGift.Attribute?
+-    var backdrop: StarGift.UniqueGift.Attribute?
+-    var number: Int32 = Int32.random(in: 1 ... 9999)
+-}
+-
+-private struct AyuNftConstructorSnapshot: Equatable {
+-    var baseName: String
+-    var modelName: String
+-    var patternName: String
+-    var backdropName: String
+-    var number: Int32
+-    var loading: Bool
+-}
+-
+-private enum AyuNftConstructorRow {
+-    case base
+-    case model
+-    case pattern
+-    case backdrop
+-    case number
+-    case add
+-}
+-
+-private enum AyuNftConstructorEntry: ItemListNodeEntry {
+-    case row(Int32, String, String, AyuNftConstructorRow)
+-    case footer(Int32, String)
+-
+-    var section: ItemListSectionId {
+-        return 0
+-    }
+-
+-    var stableId: Int32 {
+-        switch self {
+-        case let .row(id, _, _, _), let .footer(id, _):
+-            return id
+-        }
+-    }
+-
+-    static func ==(lhs: AyuNftConstructorEntry, rhs: AyuNftConstructorEntry) -> Bool {
+-        switch (lhs, rhs) {
+-        case let (.row(a, b, c, _), .row(d, e, f, _)):
+-            return a == d && b == e && c == f
+-        case let (.footer(a, b), .footer(c, d)):
+-            return a == c && b == d
+-        default:
+-            return false
+-        }
+-    }
+-
+-    static func <(lhs: AyuNftConstructorEntry, rhs: AyuNftConstructorEntry) -> Bool {
+-        return lhs.stableId < rhs.stableId
+-    }
+-
+-    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+-        let perform = arguments as! (AyuNftConstructorRow) -> Void
+-        switch self {
+-        case let .row(_, title, label, row):
+-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+-                perform(row)
+-            })
+-        case let .footer(_, text):
+-            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+-        }
+-    }
+-}
+-
+-private func ayuNftRarityText(_ rarity: StarGift.UniqueGift.Attribute.Rarity) -> String {
+-    switch rarity {
+-    case let .permille(value):
+-        let percent = Double(value) / 10.0
+-        return String(format: "%.1f%%", percent)
+-    case .rare:
+-        return "rare"
+-    case .epic:
+-        return "epic"
+-    case .legendary:
+-        return "legendary"
+-    case .uncommon:
+-        return "uncommon"
+-    }
+-}
+-
+-private func ayuNftAttributeName(_ attribute: StarGift.UniqueGift.Attribute?) -> String {
+-    guard let attribute else {
+-        return "не выбрано"
+-    }
+-    switch attribute {
+-    case let .model(name, _, _, _):
+-        return name
+-    case let .pattern(name, _, _):
+-        return name
+-    case let .backdrop(name, _, _, _, _, _, _):
+-        return name
+-    case .originalInfo:
+-        return ""
+-    }
+-}
+-
+-private func ayuNftAttributeRarity(_ attribute: StarGift.UniqueGift.Attribute) -> String {
+-    switch attribute {
+-    case let .model(_, _, rarity, _):
+-        return ayuNftRarityText(rarity)
+-    case let .pattern(_, _, rarity):
+-        return ayuNftRarityText(rarity)
+-    case let .backdrop(_, _, _, _, _, _, rarity):
+-        return ayuNftRarityText(rarity)
+-    case .originalInfo:
+-        return ""
+-    }
+-}
+-
+-public func ayuNftConstructorController(context: AccountContext) -> ViewController {
+-    let data = AyuNftConstructorData()
+-
+-    func makeSnapshot(loading: Bool) -> AyuNftConstructorSnapshot {
+-        return AyuNftConstructorSnapshot(
+-            baseName: data.base.flatMap { $0.title ?? "Gift \($0.id)" } ?? "не выбрано",
+-            modelName: ayuNftAttributeName(data.model),
+-            patternName: ayuNftAttributeName(data.pattern),
+-            backdropName: ayuNftAttributeName(data.backdrop),
+-            number: data.number,
+-            loading: loading
+-        )
+-    }
+-
+-    let statePromise = ValuePromise(makeSnapshot(loading: true), ignoreRepeated: true)
+-    var pushControllerImpl: ((ViewController) -> Void)?
+-    var presentControllerImpl: ((ViewController) -> Void)?
+-    let disposable = MetaDisposable()
+-
+-    disposable.set((context.engine.payments.cachedStarGifts()
+-    |> take(1)
+-    |> deliverOnMainQueue).start(next: { gifts in
+-        var result: [StarGift.Gift] = []
+-        for gift in gifts ?? [] {
+-            if case let .generic(generic) = gift, generic.upgradeStars != nil || generic.upgradeVariantsCount != nil {
+-                result.append(generic)
+-            }
+-        }
+-        data.baseGifts = result
+-        statePromise.set(makeSnapshot(loading: false))
+-    }))
+-
+-    let alert: (String) -> Void = { text in
+-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+-        presentControllerImpl?(textAlertController(context: context, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]))
+-    }
+-
+-    let perform: (AyuNftConstructorRow) -> Void = { row in
+-        switch row {
+-        case .base:
+-            if data.baseGifts.isEmpty {
+-                alert("Список подарков ещё не загрузился. Подожди секунду или открой магазин подарков и вернись.")
+-                return
+-            }
+-            let options = data.baseGifts.map { ($0.title ?? "Gift \($0.id)", "") }
+-            pushControllerImpl?(ayuNftPickerController(context: context, title: "Подарок", options: options, completion: { index in
+-                let gift = data.baseGifts[index]
+-                data.base = gift
+-                data.model = nil
+-                data.pattern = nil
+-                data.backdrop = nil
+-                data.models = []
+-                data.patterns = []
+-                data.backdrops = []
+-                statePromise.set(makeSnapshot(loading: true))
+-                disposable.set((context.engine.payments.getStarGiftUpgradeAttributes(giftId: gift.id)
+-                |> deliverOnMainQueue).start(next: { attributes in
+-                    for attribute in attributes ?? [] {
+-                        switch attribute {
+-                        case .model:
+-                            data.models.append(attribute)
+-                        case .pattern:
+-                            data.patterns.append(attribute)
+-                        case .backdrop:
+-                            data.backdrops.append(attribute)
+-                        case .originalInfo:
+-                            break
+-                        }
+-                    }
+-                    data.model = data.models.first
+-                    data.pattern = data.patterns.first
+-                    data.backdrop = data.backdrops.first
+-                    statePromise.set(makeSnapshot(loading: false))
+-                }))
+-            }))
+-        case .model, .pattern, .backdrop:
+-            guard data.base != nil else {
+-                alert("Сначала выбери подарок.")
+-                return
+-            }
+-            let list: [StarGift.UniqueGift.Attribute]
+-            let title: String
+-            switch row {
+-            case .model:
+-                list = data.models
+-                title = "Модель"
+-            case .pattern:
+-                list = data.patterns
+-                title = "Узор (эмодзи на фоне)"
+-            default:
+-                list = data.backdrops
+-                title = "Фон"
+-            }
+-            if list.isEmpty {
+-                alert("Варианты ещё загружаются или недоступны для этого подарка.")
+-                return
+-            }
+-            let options = list.map { (ayuNftAttributeName($0), ayuNftAttributeRarity($0)) }
+-            pushControllerImpl?(ayuNftPickerController(context: context, title: title, options: options, completion: { index in
+-                switch row {
+-                case .model:
+-                    data.model = list[index]
+-                case .pattern:
+-                    data.pattern = list[index]
+-                default:
+-                    data.backdrop = list[index]
+-                }
+-                statePromise.set(makeSnapshot(loading: false))
+-            }))
+-        case .number:
+-            presentControllerImpl?(promptController(context: context, text: "Номер (1–999999)", value: "\(data.number)", apply: { result in
+-                guard let result = result, let value = Int32(result.trimmingCharacters(in: .whitespacesAndNewlines)), value > 0, value <= 999999 else {
+-                    return
+-                }
+-                data.number = value
+-                statePromise.set(makeSnapshot(loading: false))
+-            }))
+-        case .add:
+-            guard let base = data.base, let model = data.model, let pattern = data.pattern, let backdrop = data.backdrop else {
+-                alert("Выбери подарок, модель, узор и фон.")
+-                return
+-            }
+-            let title = base.title ?? "Gift"
+-            let total = max(base.availability?.total ?? 10000, data.number)
+-            let slugTitle = String(title.filter { $0.isLetter || $0.isNumber })
+-            let gift = StarGift.UniqueGift(
+-                id: -Int64.random(in: 1 ... Int64.max / 2),
+-                giftId: base.id,
+-                title: title,
+-                number: data.number,
+-                slug: "visual\(slugTitle)-\(data.number)-\(Int.random(in: 1000 ... 9999))",
+-                owner: .peerId(context.account.peerId),
+-                attributes: [model, pattern, backdrop],
+-                availability: StarGift.UniqueGift.Availability(issued: total, total: total),
+-                giftAddress: nil,
+-                resellAmounts: nil,
+-                resellForTonOnly: false,
+-                releasedBy: nil,
+-                valueAmount: nil,
+-                valueCurrency: nil,
+-                valueUsdAmount: nil,
+-                flags: [],
+-                themePeerId: nil,
+-                peerColor: nil,
+-                hostPeerId: nil,
+-                minOfferStars: nil,
+-                craftChancePermille: nil
+-            )
+-            AyuConfig.addVisualNft(gift)
+-            AyuConfig.visualNft = true
+-            alert("Визуальный NFT добавлен. Заново открой свой профиль: он появится в подарках с пометкой «визуал».")
+-        }
+-    }
+-
+-    let signal = combineLatest(queue: .mainQueue(),
+-        context.sharedContext.presentationData,
+-        statePromise.get()
+-    )
+-    |> map { presentationData, snapshot -> (ItemListControllerState, (ItemListNodeState, Any)) in
+-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Конструктор NFT"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+-        var entries: [AyuNftConstructorEntry] = []
+-        entries.append(.row(1, "Подарок", snapshot.loading ? "загрузка…" : snapshot.baseName, .base))
+-        entries.append(.row(2, "Модель", snapshot.modelName, .model))
+-        entries.append(.row(3, "Узор (эмодзи на фоне)", snapshot.patternName, .pattern))
+-        entries.append(.row(4, "Фон", snapshot.backdropName, .backdrop))
+-        entries.append(.row(5, "Номер", "#\(snapshot.number)", .number))
+-        entries.append(.row(6, "Добавить в мой профиль", "", .add))
+-        entries.append(.footer(7, "Собери NFT из настоящих моделей, узоров и фонов Telegram. Он появится только в твоём профиле на этом устройстве и всегда помечен «визуал»."))
+-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
+-        return (controllerState, (listState, perform))
+-    }
+-
+-    let controller = ItemListController(context: context, state: signal)
+-    pushControllerImpl = { [weak controller] c in
+-        (controller?.navigationController as? NavigationController)?.pushViewController(c)
+-    }
+-    presentControllerImpl = { [weak controller] c in
+-        controller?.present(c, in: .window(.root))
+-    }
+-    return controller
+-}
+diff --git a/submodules/SettingsUI/Sources/AyuSettingsController.swift b/submodules/SettingsUI/Sources/AyuSettingsController.swift
+index 18c3276da..ea02f4e72 100644
+--- a/submodules/SettingsUI/Sources/AyuSettingsController.swift
++++ b/submodules/SettingsUI/Sources/AyuSettingsController.swift
+@@ -8,7 +8,6 @@ import ItemListUI
+ import PresentationDataUtils
+ import AccountContext
+ import PromptUI
+-import AlertUI
+ 
+ private enum AyuSettingsToggle {
+     case readReceipts
+@@ -25,7 +24,6 @@ private enum AyuSettingsToggle {
+     case bypassCopyProtection
+     case chatActivity
+     case hidePhone
+-    case visualNft
+     case keepPrivate
+     case keepGroups
+     case keepChannels
+@@ -43,9 +41,6 @@ private enum AyuSettingsInput {
+ 
+ private enum AyuSettingsAction {
+     case ticTacToe
+-    case addNft
+-    case clearNfts
+-    case nftConstructor
+ }
+ 
+ private struct AyuSettingsSnapshot: Equatable {
+@@ -56,7 +51,6 @@ private struct AyuSettingsSnapshot: Equatable {
+     var filterRegex: String
+     var maskedPhone: String
+     var keepExcluded: String
+-    var nftCount: Int
+     
+     static func current() -> AyuSettingsSnapshot {
+         return AyuSettingsSnapshot(
+@@ -75,7 +69,6 @@ private struct AyuSettingsSnapshot: Equatable {
+                 AyuConfig.bypassCopyProtection,
+                 AyuConfig.showChatActivity,
+                 AyuConfig.hidePhone,
+-                AyuConfig.visualNft,
+                 AyuConfig.keepInPrivateChats,
+                 AyuConfig.keepInGroups,
+                 AyuConfig.keepInChannels,
+@@ -86,8 +79,7 @@ private struct AyuSettingsSnapshot: Equatable {
+             filterUserIds: AyuConfig.filterUserIds,
+             filterRegex: AyuConfig.filterRegex,
+             maskedPhone: AyuConfig.maskedPhone,
+-            keepExcluded: AyuConfig.keepExcludedChats,
+-            nftCount: AyuConfig.visualNftGifts.count
++            keepExcluded: AyuConfig.keepExcludedChats
+         )
+     }
+ }
+@@ -195,10 +187,10 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
+     entries.append(.toggle(11, 1, "Сохранять удалённые", .keepDeleted, v[4]))
+     entries.append(.input(12, 1, "Пометка «удалено»", snapshot.deletedMark.isEmpty ? "нет" : snapshot.deletedMark, .deletedMark))
+     entries.append(.input(13, 1, "Пометка «изменено»", snapshot.editedMark.isEmpty ? "стандартная" : snapshot.editedMark, .editedMark))
+-    entries.append(.toggle(14, 1, "В личных чатах", .keepPrivate, v[15]))
+-    entries.append(.toggle(15, 1, "В группах", .keepGroups, v[16]))
+-    entries.append(.toggle(16, 1, "В каналах", .keepChannels, v[17]))
+-    entries.append(.toggle(17, 1, "В ботах", .keepBots, v[18]))
++    entries.append(.toggle(14, 1, "В личных чатах", .keepPrivate, v[14]))
++    entries.append(.toggle(15, 1, "В группах", .keepGroups, v[15]))
++    entries.append(.toggle(16, 1, "В каналах", .keepChannels, v[16]))
++    entries.append(.toggle(17, 1, "В ботах", .keepBots, v[17]))
+     entries.append(.input(18, 1, "Не сохранять в чатах (ID)", snapshot.keepExcluded.isEmpty ? "нет" : snapshot.keepExcluded, .keepExcluded))
+     entries.append(.footer(19, 1, "Четыре переключателя выше работают, пока включён главный. Исключения: ID чатов через запятую, как их показывает профиль (пользователь: 123, группа: -123, канал и супергруппа: -100123). В них удалённое удаляется как обычно. Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
+     
+@@ -229,13 +221,6 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
+     entries.append(.input(62, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
+     entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слово как есть или regex; несколько фильтров через ;; (или через |), например: реклама;;скидка. Регистр не важен. После смены заново открой чат."))
+     
+-    entries.append(.header(80, 8, "ВИЗУАЛЬНЫЕ NFT"))
+-    entries.append(.toggle(81, 8, "Визуальные NFT в моём профиле", .visualNft, v[14]))
+-    entries.append(.action(82, 8, "Добавить NFT по ссылке", .addNft))
+-    entries.append(.action(85, 8, "Конструктор NFT", .nftConstructor))
+-    entries.append(.action(83, 8, "Убрать все визуальные NFT (\(snapshot.nftCount))", .clearNfts))
+-    entries.append(.footer(84, 8, "NFT из Telegram показываются только в твоём профиле и только на этом устройстве. Их не видят другие, ты ими не владеешь и не можешь их передать. На каждом стоит пометка «визуал», её нельзя убрать. Вставь ссылку вида t.me/nft/Название-123. После добавления заново открой профиль."))
+-    
+     entries.append(.header(70, 7, "ИГРЫ"))
+     entries.append(.action(71, 7, "Крестики-нолики", .ticTacToe))
+     
+@@ -246,7 +231,6 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
+     let statePromise = ValuePromise(AyuSettingsSnapshot.current(), ignoreRepeated: true)
+     var presentControllerImpl: ((ViewController) -> Void)?
+     var pushControllerImpl: ((ViewController) -> Void)?
+-    let nftDisposable = MetaDisposable()
+     
+     let arguments = AyuSettingsArguments(
+         toggle: { toggle, value in
+@@ -279,8 +263,6 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
+                 AyuConfig.showChatActivity = value
+             case .hidePhone:
+                 AyuConfig.hidePhone = value
+-            case .visualNft:
+-                AyuConfig.visualNft = value
+             case .keepPrivate:
+                 AyuConfig.keepInPrivateChats = value
+             case .keepGroups:
+@@ -346,37 +328,6 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
+             switch action {
+             case .ticTacToe:
+                 pushControllerImpl?(AyuTicTacToeController(context: context))
+-            case .nftConstructor:
+-                pushControllerImpl?(ayuNftConstructorController(context: context))
+-            case .clearNfts:
+-                AyuConfig.visualNftGifts = []
+-                statePromise.set(AyuSettingsSnapshot.current())
+-            case .addNft:
+-                presentControllerImpl?(promptController(context: context, text: "Ссылка на NFT (t.me/nft/Название-123)", value: "", apply: { result in
+-                    guard let result = result else {
+-                        return
+-                    }
+-                    var slug = result.trimmingCharacters(in: .whitespacesAndNewlines)
+-                    if let range = slug.range(of: "/nft/") {
+-                        slug = String(slug[range.upperBound...])
+-                    }
+-                    if let end = slug.firstIndex(where: { $0 == "?" || $0 == "#" || $0 == "/" }) {
+-                        slug = String(slug[..<end])
+-                    }
+-                    if slug.isEmpty {
+-                        return
+-                    }
+-                    nftDisposable.set((context.engine.payments.getUniqueStarGift(slug: slug)
+-                    |> deliverOnMainQueue).start(next: { gift in
+-                        AyuConfig.addVisualNft(gift)
+-                        statePromise.set(AyuSettingsSnapshot.current())
+-                        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+-                        presentControllerImpl?(textAlertController(context: context, title: nil, text: "NFT добавлен как визуальный. Включи переключатель выше и заново открой свой профиль.", actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]))
+-                    }, error: { _ in
+-                        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+-                        presentControllerImpl?(textAlertController(context: context, title: nil, text: "Не удалось найти такой NFT. Проверь ссылку.", actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]))
+-                    }))
+-                }))
+             }
+         }
+     )
+diff --git a/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift b/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
+index 817019a1d..0944dbce6 100644
+--- a/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
++++ b/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
+@@ -157,50 +157,6 @@ public enum AyuConfig {
+         set { defaults.set(newValue, forKey: "ayu.maskedPhone") }
+     }
+     
+-    /// Visual NFT: unique gifts shown only in your own profile on this device. They are not owned, not sent to anyone
+-    /// and are always marked "визуал" in the list.
+-    public static var visualNft: Bool {
+-        get { return (defaults.object(forKey: "ayu.visualNft") as? Bool) ?? false }
+-        set { defaults.set(newValue, forKey: "ayu.visualNft") }
+-    }
+-    
+-    public static var visualNftGifts: [StarGift.UniqueGift] {
+-        get {
+-            guard let data = defaults.data(forKey: "ayu.visualNftGifts"), let list = try? JSONDecoder().decode([StarGift.UniqueGift].self, from: data) else {
+-                return []
+-            }
+-            return list
+-        }
+-        set {
+-            if let data = try? JSONEncoder().encode(newValue) {
+-                defaults.set(data, forKey: "ayu.visualNftGifts")
+-            }
+-        }
+-    }
+-    
+-    public static func addVisualNft(_ gift: StarGift.UniqueGift) {
+-        var list = self.visualNftGifts
+-        list.removeAll(where: { $0.id == gift.id || $0.slug == gift.slug })
+-        list.insert(gift, at: 0)
+-        self.visualNftGifts = list
+-    }
+-    
+-    public static func removeVisualNft(slug: String) {
+-        self.visualNftGifts = self.visualNftGifts.filter { $0.slug != slug }
+-    }
+-    
+-    /// The slug of a visual NFT if the reference points at one.
+-    public static func visualNftSlug(_ reference: StarGiftReference) -> String? {
+-        if case let .slug(slug) = reference, self.visualNftGifts.contains(where: { $0.slug == slug }) {
+-            return slug
+-        }
+-        return nil
+-    }
+-    
+-    public static func isVisualNft(id: Int64) -> Bool {
+-        return self.visualNft && self.visualNftGifts.contains(where: { $0.id == id })
+-    }
+-    
+     /// Show "last active in chat with you" next to the status in the chat header.
+     public static var showChatActivity: Bool {
+         get { return get(.showChatActivity) }
+diff --git a/submodules/TelegramCore/Sources/Ayu/AyuLocalProfile.swift b/submodules/TelegramCore/Sources/Ayu/AyuLocalProfile.swift
+index b5aee6626..cdb9f42d3 100644
+--- a/submodules/TelegramCore/Sources/Ayu/AyuLocalProfile.swift
++++ b/submodules/TelegramCore/Sources/Ayu/AyuLocalProfile.swift
+@@ -30,36 +30,10 @@ public enum AyuLocalProfile {
+         return ids.contains(value)
+     }
+     
+-    private static let giftStatusKey = "ayu.local.emojiStatusGift"
+-    
+     public static func setEmojiStatus(fileId: Int64?) {
+-        defaults.removeObject(forKey: giftStatusKey)
+         defaults.set(fileId.flatMap { NSNumber(value: $0) }, forKey: emojiStatusKey)
+     }
+     
+-    /// Stores an emoji status of any kind, including a worn collectible gift, so it survives restarts.
+-    public static func setEmojiStatus(_ status: PeerEmojiStatus?) {
+-        if let status, case let .starGift(id, fileId, title, slug, patternFileId, innerColor, outerColor, patternColor, textColor) = status.content {
+-            let value: [String: Any] = [
+-                "id": NSNumber(value: id),
+-                "fileId": NSNumber(value: fileId),
+-                "title": title,
+-                "slug": slug,
+-                "patternFileId": NSNumber(value: patternFileId),
+-                "innerColor": NSNumber(value: innerColor),
+-                "outerColor": NSNumber(value: outerColor),
+-                "patternColor": NSNumber(value: patternColor),
+-                "textColor": NSNumber(value: textColor)
+-            ]
+-            defaults.set(value, forKey: giftStatusKey)
+-            defaults.removeObject(forKey: emojiStatusKey)
+-        } else if let status, case let .emoji(fileId) = status.content {
+-            self.setEmojiStatus(fileId: fileId)
+-        } else {
+-            self.setEmojiStatus(fileId: nil)
+-        }
+-    }
+-    
+     public static func setColors(nameColor: Int32?, nameBackgroundEmojiId: Int64?, profileColor: Int32?, profileBackgroundEmojiId: Int64?) {
+         defaults.set(nameColor.flatMap { NSNumber(value: $0) }, forKey: nameColorKey)
+         defaults.set(nameBackgroundEmojiId.flatMap { NSNumber(value: $0) }, forKey: nameEmojiKey)
+@@ -77,18 +51,6 @@ public enum AyuLocalProfile {
+     }
+     
+     static func emojiStatus(_ current: PeerEmojiStatus?, for id: PeerId) -> PeerEmojiStatus? {
+-        if isOwn(id), let gift = defaults.dictionary(forKey: giftStatusKey),
+-           let giftId = (gift["id"] as? NSNumber)?.int64Value,
+-           let fileId = (gift["fileId"] as? NSNumber)?.int64Value,
+-           let title = gift["title"] as? String,
+-           let slug = gift["slug"] as? String,
+-           let patternFileId = (gift["patternFileId"] as? NSNumber)?.int64Value,
+-           let innerColor = (gift["innerColor"] as? NSNumber)?.int32Value,
+-           let outerColor = (gift["outerColor"] as? NSNumber)?.int32Value,
+-           let patternColor = (gift["patternColor"] as? NSNumber)?.int32Value,
+-           let textColor = (gift["textColor"] as? NSNumber)?.int32Value {
+-            return PeerEmojiStatus(content: .starGift(id: giftId, fileId: fileId, title: title, slug: slug, patternFileId: patternFileId, innerColor: innerColor, outerColor: outerColor, patternColor: patternColor, textColor: textColor), expirationDate: nil)
+-        }
+         if isOwn(id), let number = defaults.object(forKey: emojiStatusKey) as? NSNumber {
+             return PeerEmojiStatus(content: .emoji(fileId: number.int64Value), expirationDate: nil)
+         }
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/AccountData/TelegramEngineAccountData.swift b/submodules/TelegramCore/Sources/TelegramEngine/AccountData/TelegramEngineAccountData.swift
+index 3c9d134b0..9441b29a5 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/AccountData/TelegramEngineAccountData.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/AccountData/TelegramEngineAccountData.swift
+@@ -17,7 +17,11 @@ private func _internal_setAccountEmojiStatus(account: Account, apiEmojiStatus: A
+     let peerId = account.peerId
+     let postbox = account.postbox
+     if AyuConfig.localPremium {
+-        AyuLocalProfile.setEmojiStatus(emojiStatus)
++        var localFileId: Int64?
++        if let emojiStatus, case let .emoji(fileId) = emojiStatus.content {
++            localFileId = fileId
++        }
++        AyuLocalProfile.setEmojiStatus(fileId: localFileId)
+         return postbox.transaction { transaction -> Void in
+             for file in files {
+                 transaction.storeMediaIfNotPresent(media: file)
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift b/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
+index 6105ff751..1a515ef41 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
+@@ -1655,12 +1655,6 @@ private func requestStarGiftAddedToProfile(account: Account, reference: StarGift
+ }
+ 
+ func _internal_updateStarGiftAddedToProfile(account: Account, reference: StarGiftReference, added: Bool) -> Signal<Never, NoError> {
+-    if let slug = AyuConfig.visualNftSlug(reference) {
+-        if !added {
+-            AyuConfig.removeVisualNft(slug: slug)
+-        }
+-        return .complete()
+-    }
+     return requestStarGiftAddedToProfile(account: account, reference: reference, added: added)
+     |> ignoreValues
+ }
+@@ -1840,9 +1834,6 @@ func _internal_dropStarGiftOriginalDetails(account: Account, reference: StarGift
+ }
+ 
+ func _internal_transferStarGift(account: Account, prepaid: Bool, reference: StarGiftReference, peerId: EnginePeer.Id) -> Signal<Never, TransferStarGiftError> {
+-    if AyuConfig.visualNftSlug(reference) != nil {
+-        return .fail(.generic)
+-    }
+     return account.postbox.transaction { transaction -> (Api.InputPeer, Api.InputSavedStarGift)? in
+         guard let inputPeer = transaction.getPeer(peerId).flatMap(apiInputPeer), let starGift = reference.apiStarGiftReference(transaction: transaction) else {
+             return nil
+@@ -2443,13 +2434,6 @@ private final class ProfileGiftsContextImpl {
+     }
+     
+     func updateStarGiftAddedToProfile(reference: StarGiftReference, added: Bool) {
+-        if let slug = AyuConfig.visualNftSlug(reference) {
+-            if !added {
+-                AyuConfig.removeVisualNft(slug: slug)
+-            }
+-            self.pushState()
+-            return
+-        }
+         self.actionDisposable.set(
+             _internal_updateStarGiftAddedToProfile(account: self.account, reference: reference, added: added).startStrict()
+         )
+@@ -2662,9 +2646,6 @@ private final class ProfileGiftsContextImpl {
+     }
+     
+     func transferStarGift(prepaid: Bool, reference: StarGiftReference, peerId: EnginePeer.Id) -> Signal<Never, TransferStarGiftError> {
+-        if AyuConfig.visualNftSlug(reference) != nil {
+-            return .fail(.generic)
+-        }
+         if let count = self.count {
+             self.count = max(0, count - 1)
+         }
+@@ -3083,52 +3064,14 @@ private final class ProfileGiftsContextImpl {
+     private func pushState() {
+         let useMainData = (self.filter == .All && self.sorting == .date) || self.filteredCount == nil
+         
+-        var visualGifts: [ProfileGiftsContext.State.StarGift] = []
+-        if useMainData && self.collectionId == nil && self.peerId == self.account.peerId && AyuConfig.visualNft {
+-            let realIds = Set(self.gifts.compactMap { item -> Int64? in
+-                if case let .unique(unique) = item.gift {
+-                    return unique.id
+-                }
+-                return nil
+-            })
+-            for unique in AyuConfig.visualNftGifts where !realIds.contains(unique.id) {
+-                visualGifts.append(ProfileGiftsContext.State.StarGift(
+-                    gift: .unique(unique.withOwner(.peerId(self.account.peerId)).withResellAmounts(nil)),
+-                    reference: .slug(slug: unique.slug),
+-                    fromPeer: nil,
+-                    date: Int32(Date().timeIntervalSince1970),
+-                    text: nil,
+-                    entities: nil,
+-                    nameHidden: true,
+-                    savedToProfile: true,
+-                    pinnedToTop: false,
+-                    convertStars: nil,
+-                    canUpgrade: false,
+-                    canExportDate: nil,
+-                    upgradeStars: nil,
+-                    transferStars: nil,
+-                    canTransferDate: nil,
+-                    canResaleDate: nil,
+-                    collectionIds: nil,
+-                    prepaidUpgradeHash: nil,
+-                    upgradeSeparate: false,
+-                    dropOriginalDetailsStars: nil,
+-                    number: unique.number,
+-                    isRefunded: false,
+-                    canCraftAt: nil
+-                ))
+-            }
+-        }
+-        
+-        let mainGifts = visualGifts + self.gifts
+-        let effectiveGifts = useMainData ? mainGifts : self.filteredGifts
+-        let effectiveCount: Int32? = useMainData ? self.count.flatMap { $0 + Int32(visualGifts.count) } : self.filteredCount
++        let effectiveGifts = useMainData ? self.gifts : self.filteredGifts
++        let effectiveCount = useMainData ? self.count : self.filteredCount
+         let effectiveDataState = useMainData ? self.dataState : self.filteredDataState
+         
+         let state = ProfileGiftsContext.State(
+             filter: self.filter,
+             sorting: self.sorting,
+-            gifts: mainGifts,
++            gifts: self.gifts,
+             filteredGifts: effectiveGifts,
+             count: effectiveCount,
+             dataState: effectiveDataState,
+@@ -4579,9 +4522,6 @@ func _internal_toggleStarGiftsNotifications(account: Account, peerId: EnginePeer
+ }
+ 
+ func _internal_updateStarGiftResalePrice(account: Account, reference: StarGiftReference, price: CurrencyAmount?) -> Signal<Never, UpdateStarGiftPriceError> {
+-    if AyuConfig.visualNftSlug(reference) != nil {
+-        return .fail(.generic)
+-    }
+     return account.postbox.transaction { transaction in
+         return reference.apiStarGiftReference(transaction: transaction)
+     }
+diff --git a/submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift b/submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift
+index e0d5e65a6..a6a0e889e 100644
+--- a/submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift
++++ b/submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift
+@@ -5105,15 +5105,6 @@ private final class GiftViewSheetContent: CombinedComponent {
+                                     title: strings.Gift_Unique_Owner,
+                                     component: ownerComponent
+                                 ))
+-                                if AyuConfig.isVisualNft(id: uniqueGift.id) {
+-                                    tableItems.append(.init(
+-                                        id: "ayu_visual",
+-                                        title: "Статус",
+-                                        component: AnyComponent(
+-                                            MultilineTextComponent(text: .plain(NSAttributedString(string: "визуал (только у тебя)", font: tableFont, textColor: tableTextColor)))
+-                                        )
+-                                    ))
+-                                }
+                             }
+                         case let .name(name):
+                             tableItems.append(.init(
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
+index 99ad78d4c..08011565e 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
+@@ -580,17 +580,7 @@ final class GiftsListView: UIView {
+                     // An on-chain listing sent from here carries only its TON price until the server reports the lot.
+                     resellAmount = gift.resellAmounts?.first(where: { $0.currency == .stars }) ?? gift.resellAmounts?.first(where: { $0.currency == .ton })
+                     
+-                    if AyuConfig.isVisualNft(id: gift.id) {
+-                        // Permanent mark: a visual NFT is never shown as a real one.
+-                        ribbonText = "визуал"
+-                        ribbonFont = .generic
+-                        for attribute in gift.attributes {
+-                            if case let .backdrop(_, _, innerColor, outerColor, _, _, _) = attribute {
+-                                ribbonColor = .custom(outerColor, innerColor)
+-                                break
+-                            }
+-                        }
+-                    } else if !(gift.resellAmounts ?? []).isEmpty {
++                    if !(gift.resellAmounts ?? []).isEmpty {
+                         ribbonText = params.presentationData.strings.PeerInfo_Gifts_Sale
+                         ribbonFont = .larger
+                         ribbonColor = .green

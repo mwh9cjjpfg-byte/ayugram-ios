@@ -1,0 +1,625 @@
+diff --git a/submodules/GalleryData/Sources/GalleryData.swift b/submodules/GalleryData/Sources/GalleryData.swift
+index b9274cc2..8ae28ded 100644
+--- a/submodules/GalleryData/Sources/GalleryData.swift
++++ b/submodules/GalleryData/Sources/GalleryData.swift
+@@ -320,6 +320,14 @@ public func chatMessageGalleryControllerData(
+                 }, baseNavigationController: navigationController, actionInteraction: actionInteraction)
+                 gallery.temporaryDoNotWaitForReady = autoplayingVideo
+                 return .gallery(.single(gallery))
++            } else if message.containsSecretMedia && AyuConfig.keepSelfDestructingMedia && message.id.peerId.namespace != Namespaces.Peer.SecretChat {
++                // Ayu: a view-once photo or video opens in the regular gallery (save, share, no screenshot notice, and the
++                // sender is not told that it was opened) while "keep self-destructing media" is on.
++                let gallery = GalleryController(context: context, source: .standaloneMessage(message, mediaSubject), invertItemOrder: reverseMessageGalleryOrder, streamSingleVideo: stream, fromPlayingVideo: autoplayingVideo, landscape: landscape, timecode: nil, playbackRate: 1.0, synchronousLoad: synchronousLoad, replaceRootController: { [weak navigationController] controller, ready in
++                    navigationController?.replaceTopController(controller, animated: false, ready: ready)
++                }, baseNavigationController: navigationController, actionInteraction: actionInteraction)
++                gallery.temporaryDoNotWaitForReady = autoplayingVideo
++                return .gallery(.single(gallery))
+             } else if message.containsSecretMedia {
+                 let gallery = SecretMediaPreviewController(context: context, messageId: message.id)
+                 return .secretGallery(gallery)
+diff --git a/submodules/GalleryUI/Sources/SecretMediaPreviewController.swift b/submodules/GalleryUI/Sources/SecretMediaPreviewController.swift
+index 33e36ec3..7aa70b34 100644
+--- a/submodules/GalleryUI/Sources/SecretMediaPreviewController.swift
++++ b/submodules/GalleryUI/Sources/SecretMediaPreviewController.swift
+@@ -422,7 +422,9 @@ public final class SecretMediaPreviewController: ViewController {
+             self.screenCaptureEventsDisposable = (screenCaptureEvents()
+             |> deliverOnMainQueue).start(next: { [weak self] _ in
+                 if let strongSelf = self, strongSelf.traceVisibility() {
+-                    if strongSelf.messageId.peerId.namespace == Namespaces.Peer.CloudUser {
++                    if AyuConfig.dontSendScreenshotNotifications {
++                        // Ayu: the screenshot is not reported to the other side.
++                    } else if strongSelf.messageId.peerId.namespace == Namespaces.Peer.CloudUser {
+                         let _ = enqueueMessages(account: strongSelf.context.account, peerId: strongSelf.messageId.peerId, messages: [.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: TelegramMediaAction(action: TelegramMediaActionType.historyScreenshot)), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]).start()
+                     } else if strongSelf.messageId.peerId.namespace == Namespaces.Peer.SecretChat {
+                         let _ = strongSelf.context.engine.messages.addSecretChatMessageScreenshot(peerId: strongSelf.messageId.peerId).start()
+diff --git a/submodules/SettingsUI/Sources/AyuSettingsController.swift b/submodules/SettingsUI/Sources/AyuSettingsController.swift
+index 6e514ca1..18c3276d 100644
+--- a/submodules/SettingsUI/Sources/AyuSettingsController.swift
++++ b/submodules/SettingsUI/Sources/AyuSettingsController.swift
+@@ -26,6 +26,10 @@ private enum AyuSettingsToggle {
+     case chatActivity
+     case hidePhone
+     case visualNft
++    case keepPrivate
++    case keepGroups
++    case keepChannels
++    case keepBots
+ }
+ 
+ private enum AyuSettingsInput {
+@@ -34,6 +38,7 @@ private enum AyuSettingsInput {
+     case filterUserIds
+     case filterRegex
+     case maskedPhone
++    case keepExcluded
+ }
+ 
+ private enum AyuSettingsAction {
+@@ -50,6 +55,7 @@ private struct AyuSettingsSnapshot: Equatable {
+     var filterUserIds: String
+     var filterRegex: String
+     var maskedPhone: String
++    var keepExcluded: String
+     var nftCount: Int
+     
+     static func current() -> AyuSettingsSnapshot {
+@@ -69,13 +75,18 @@ private struct AyuSettingsSnapshot: Equatable {
+                 AyuConfig.bypassCopyProtection,
+                 AyuConfig.showChatActivity,
+                 AyuConfig.hidePhone,
+-                AyuConfig.visualNft
++                AyuConfig.visualNft,
++                AyuConfig.keepInPrivateChats,
++                AyuConfig.keepInGroups,
++                AyuConfig.keepInChannels,
++                AyuConfig.keepInBots
+             ],
+             deletedMark: AyuConfig.deletedMark,
+             editedMark: AyuConfig.editedMark ?? "",
+             filterUserIds: AyuConfig.filterUserIds,
+             filterRegex: AyuConfig.filterRegex,
+             maskedPhone: AyuConfig.maskedPhone,
++            keepExcluded: AyuConfig.keepExcludedChats,
+             nftCount: AyuConfig.visualNftGifts.count
+         )
+     }
+@@ -184,7 +195,12 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
+     entries.append(.toggle(11, 1, "Сохранять удалённые", .keepDeleted, v[4]))
+     entries.append(.input(12, 1, "Пометка «удалено»", snapshot.deletedMark.isEmpty ? "нет" : snapshot.deletedMark, .deletedMark))
+     entries.append(.input(13, 1, "Пометка «изменено»", snapshot.editedMark.isEmpty ? "стандартная" : snapshot.editedMark, .editedMark))
+-    entries.append(.footer(14, 1, "Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
++    entries.append(.toggle(14, 1, "В личных чатах", .keepPrivate, v[15]))
++    entries.append(.toggle(15, 1, "В группах", .keepGroups, v[16]))
++    entries.append(.toggle(16, 1, "В каналах", .keepChannels, v[17]))
++    entries.append(.toggle(17, 1, "В ботах", .keepBots, v[18]))
++    entries.append(.input(18, 1, "Не сохранять в чатах (ID)", snapshot.keepExcluded.isEmpty ? "нет" : snapshot.keepExcluded, .keepExcluded))
++    entries.append(.footer(19, 1, "Четыре переключателя выше работают, пока включён главный. Исключения: ID чатов через запятую, как их показывает профиль (пользователь: 123, группа: -123, канал и супергруппа: -100123). В них удалённое удаляется как обычно. Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
+     
+     entries.append(.header(20, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
+     entries.append(.toggle(21, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
+@@ -211,7 +227,7 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
+     entries.append(.header(60, 6, "ФИЛЬТРЫ"))
+     entries.append(.input(61, 6, "Скрыть от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
+     entries.append(.input(62, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
+-    entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слова через | , например: реклама|скидка."))
++    entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слово как есть или regex; несколько фильтров через ;; (или через |), например: реклама;;скидка. Регистр не важен. После смены заново открой чат."))
+     
+     entries.append(.header(80, 8, "ВИЗУАЛЬНЫЕ NFT"))
+     entries.append(.toggle(81, 8, "Визуальные NFT в моём профиле", .visualNft, v[14]))
+@@ -265,6 +281,14 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
+                 AyuConfig.hidePhone = value
+             case .visualNft:
+                 AyuConfig.visualNft = value
++            case .keepPrivate:
++                AyuConfig.keepInPrivateChats = value
++            case .keepGroups:
++                AyuConfig.keepInGroups = value
++            case .keepChannels:
++                AyuConfig.keepInChannels = value
++            case .keepBots:
++                AyuConfig.keepInBots = value
+             }
+             statePromise.set(AyuSettingsSnapshot.current())
+         },
+@@ -286,11 +310,14 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
+                 title = "ID пользователей через запятую"
+                 value = AyuConfig.filterUserIds
+             case .filterRegex:
+-                title = "Регулярное выражение"
++                title = "Слово или regex; несколько — через ;; (после смены откройте чат заново)"
+                 value = AyuConfig.filterRegex
+             case .maskedPhone:
+                 title = "Номер, который показывается вместо настоящего"
+                 value = AyuConfig.maskedPhone
++            case .keepExcluded:
++                title = "ID чатов через запятую, где не сохранять удалённое"
++                value = AyuConfig.keepExcludedChats
+             }
+             presentControllerImpl?(promptController(context: context, text: title, value: value, apply: { result in
+                 guard let result = result else {
+@@ -309,6 +336,8 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
+                 case .maskedPhone:
+                     // Empty input brings the generated "+888 xxxx xxxx" number back.
+                     AyuConfig.maskedPhone = trimmed
++                case .keepExcluded:
++                    AyuConfig.keepExcludedChats = trimmed
+                 }
+                 statePromise.set(AyuSettingsSnapshot.current())
+             }))
+diff --git a/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift b/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
+index b955c98a..817019a1 100644
+--- a/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
++++ b/submodules/TelegramCore/Sources/Ayu/AyuConfig.swift
+@@ -61,6 +61,34 @@ public enum AyuConfig {
+         set { set(.keepDeletedMessages, newValue) }
+     }
+ 
++    /// "Keep deleted messages" per kind of chat (all on by default; they only matter while the main switch is on).
++    public static var keepInPrivateChats: Bool {
++        get { return (defaults.object(forKey: "ayu.keepInPrivate") as? Bool) ?? true }
++        set { defaults.set(newValue, forKey: "ayu.keepInPrivate") }
++    }
++    
++    public static var keepInGroups: Bool {
++        get { return (defaults.object(forKey: "ayu.keepInGroups") as? Bool) ?? true }
++        set { defaults.set(newValue, forKey: "ayu.keepInGroups") }
++    }
++    
++    public static var keepInChannels: Bool {
++        get { return (defaults.object(forKey: "ayu.keepInChannels") as? Bool) ?? true }
++        set { defaults.set(newValue, forKey: "ayu.keepInChannels") }
++    }
++    
++    public static var keepInBots: Bool {
++        get { return (defaults.object(forKey: "ayu.keepInBots") as? Bool) ?? true }
++        set { defaults.set(newValue, forKey: "ayu.keepInBots") }
++    }
++    
++    /// Chats where deleted messages are never kept, whatever the switches say. The ids as the profile shows them:
++    /// a user's id, "-<id>" for a group, "-100<id>" for a channel or a supergroup. Comma or newline separated.
++    public static var keepExcludedChats: String {
++        get { return defaults.string(forKey: "ayu.keepExcludedChats") ?? "" }
++        set { defaults.set(newValue, forKey: "ayu.keepExcludedChats") }
++    }
++    
+     /// Also keep messages of secret chats (remote deletes and self-destruct timers).
+     public static var keepSecretChatMessages: Bool {
+         get { return get(.keepSecretChatMessages) }
+diff --git a/submodules/TelegramCore/Sources/Ayu/AyuDeletedMessageAttribute.swift b/submodules/TelegramCore/Sources/Ayu/AyuDeletedMessageAttribute.swift
+index 02dea2ff..27ab3f06 100644
+--- a/submodules/TelegramCore/Sources/Ayu/AyuDeletedMessageAttribute.swift
++++ b/submodules/TelegramCore/Sources/Ayu/AyuDeletedMessageAttribute.swift
+@@ -1,5 +1,6 @@
+ import Foundation
+ import Postbox
++import SwiftSignalKit
+ 
+ /// Marks a message that was deleted on the server but kept locally ("keep deleted messages").
+ public final class AyuDeletedMessageAttribute: MessageAttribute {
+@@ -24,6 +25,63 @@ extension Message {
+     }
+ }
+ 
++private final class AyuExcludedCache {
++    var source: String = ""
++    var ids: Set<String> = []
++}
++
++private let ayuExcludedCache = Atomic(value: AyuExcludedCache())
++
++/// The id of a chat as the profile shows it: a user's id, "-<id>" for a group, "-100<id>" for a channel.
++func ayuDisplayId(_ peerId: PeerId) -> String {
++    let raw = peerId.id._internalGetInt64Value()
++    switch peerId.namespace {
++    case Namespaces.Peer.CloudChannel:
++        return "-100\(raw)"
++    case Namespaces.Peer.CloudGroup:
++        return "-\(raw)"
++    default:
++        return "\(raw)"
++    }
++}
++
++/// Whether a message deleted in this chat is kept here: the main switch, the switch of the chat's kind and the
++/// list of excluded chats. Secret chats are left to their own switch, which the callers check.
++func ayuShouldKeepDeleted(transaction: Transaction, peerId: PeerId) -> Bool {
++    if !AyuConfig.keepDeletedMessages {
++        return false
++    }
++    let source = AyuConfig.keepExcludedChats
++    if !source.isEmpty {
++        let excluded = ayuExcludedCache.with { cache -> Set<String> in
++            if cache.source != source {
++                cache.source = source
++                cache.ids = Set(source.components(separatedBy: CharacterSet(charactersIn: ", \n\t;")).filter { !$0.isEmpty })
++            }
++            return cache.ids
++        }
++        if excluded.contains(ayuDisplayId(peerId)) {
++            return false
++        }
++    }
++    switch peerId.namespace {
++    case Namespaces.Peer.CloudGroup:
++        return AyuConfig.keepInGroups
++    case Namespaces.Peer.CloudChannel:
++        if let channel = transaction.getPeer(peerId) as? TelegramChannel, case .broadcast = channel.info {
++            return AyuConfig.keepInChannels
++        }
++        return AyuConfig.keepInGroups
++    case Namespaces.Peer.CloudUser:
++        if let user = transaction.getPeer(peerId) as? TelegramUser, user.botInfo != nil {
++            return AyuConfig.keepInBots
++        }
++        return AyuConfig.keepInPrivateChats
++    default:
++        return true
++    }
++}
++
+ /// Instead of removing the messages, tags them with `AyuDeletedMessageAttribute`.
+ /// The caller decides whether secret chats are included.
+ func ayuKeepMessagesInsteadOfDeleting(transaction: Transaction, ids: [MessageId]) {
+@@ -45,7 +103,7 @@ func ayuKeepMessagesInsteadOfDeleting(transaction: Transaction, ids: [MessageId]
+ /// (optionally only those inside a time range) as deleted instead of clearing them. Returns the namespaces the usual
+ /// clearing still has to handle. Secret chats and topics are left entirely to the usual clearing.
+ func ayuKeepHistoryInsteadOfClearing(transaction: Transaction, peerId: PeerId, threadId: Int64?, minTimestamp: Int32?, maxTimestamp: Int32?, namespaces: MessageIdNamespaces) -> MessageIdNamespaces {
+-    guard AyuConfig.keepDeletedMessages, threadId == nil, peerId.namespace != Namespaces.Peer.SecretChat, namespaces.contains(Namespaces.Message.Cloud) else {
++    guard ayuShouldKeepDeleted(transaction: transaction, peerId: peerId), threadId == nil, peerId.namespace != Namespaces.Peer.SecretChat, namespaces.contains(Namespaces.Message.Cloud) else {
+         return namespaces
+     }
+     var ids: [MessageId] = []
+diff --git a/submodules/TelegramCore/Sources/Ayu/AyuMessageFilter.swift b/submodules/TelegramCore/Sources/Ayu/AyuMessageFilter.swift
+index 67ed78a7..0922f492 100644
+--- a/submodules/TelegramCore/Sources/Ayu/AyuMessageFilter.swift
++++ b/submodules/TelegramCore/Sources/Ayu/AyuMessageFilter.swift
+@@ -4,23 +4,24 @@ import SwiftSignalKit
+ 
+ private final class AyuFilterCache {
+     var pattern: String = ""
+-    var regex: NSRegularExpression?
++    var regexes: [NSRegularExpression] = []
++    var literals: [String] = []
+     var userIdsSource: String = ""
+     var userIds: Set<Int64> = []
+ }
+ 
+ private let ayuFilterCache = Atomic(value: AyuFilterCache())
+ 
+-/// Local-only message filter: hides messages from chosen user ids and messages matching a regular expression.
++/// Local-only message filter: hides messages from chosen user ids and messages matching a pattern.
++/// The pattern field takes one entry per line (or separated by ";;"). Every entry is tried as a regular expression
++/// (case-insensitive) and also as a plain substring, so a bare word works even if it is not a valid regex.
++/// Own messages are filtered too, so the filter can be tested in any chat.
+ public func ayuShouldHideMessage(_ message: Message) -> Bool {
+     let userIdsSource = AyuConfig.filterUserIds
+     let pattern = AyuConfig.filterRegex
+     if userIdsSource.isEmpty && pattern.isEmpty {
+         return false
+     }
+-    if !message.flags.contains(.Incoming) {
+-        return false
+-    }
+     return ayuFilterCache.with { cache -> Bool in
+         if cache.userIdsSource != userIdsSource {
+             cache.userIdsSource = userIdsSource
+@@ -34,15 +35,38 @@ public func ayuShouldHideMessage(_ message: Message) -> Bool {
+         }
+         if cache.pattern != pattern {
+             cache.pattern = pattern
+-            cache.regex = pattern.isEmpty ? nil : (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]))
++            var regexes: [NSRegularExpression] = []
++            var literals: [String] = []
++            let normalized = pattern.replacingOccurrences(of: ";;", with: "\n")
++            for line in normalized.components(separatedBy: CharacterSet.newlines) {
++                let entry = line.trimmingCharacters(in: .whitespaces)
++                if entry.isEmpty {
++                    continue
++                }
++                literals.append(entry.lowercased())
++                if let regex = try? NSRegularExpression(pattern: entry, options: [.caseInsensitive, .dotMatchesLineSeparators]) {
++                    regexes.append(regex)
++                }
++            }
++            cache.regexes = regexes
++            cache.literals = literals
+         }
+         if let author = message.author, cache.userIds.contains(author.id.id._internalGetInt64Value()) {
+             return true
+         }
+-        if let regex = cache.regex, !message.text.isEmpty {
+-            let range = NSRange(message.text.startIndex ..< message.text.endIndex, in: message.text)
+-            if regex.firstMatch(in: message.text, options: [], range: range) != nil {
+-                return true
++        if !message.text.isEmpty && (!cache.regexes.isEmpty || !cache.literals.isEmpty) {
++            let text = message.text
++            let lowered = text.lowercased()
++            for literal in cache.literals {
++                if lowered.contains(literal) {
++                    return true
++                }
++            }
++            let range = NSRange(location: 0, length: (text as NSString).length)
++            for regex in cache.regexes {
++                if regex.firstMatch(in: text, options: [], range: range) != nil {
++                    return true
++                }
+             }
+         }
+         return false
+diff --git a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
+index 6e343990..92bffb7c 100644
+--- a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
++++ b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
+@@ -1046,7 +1046,7 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
+                                     })
+                                 } else {
+                                     // Ayu: a message the server no longer has is tagged as deleted instead of removed.
+-                                    if AyuConfig.keepDeletedMessages && id.namespace == Namespaces.Message.Cloud {
++                                    if id.namespace == Namespaces.Message.Cloud && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId) {
+                                         ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: [id])
+                                     } else {
+                                         _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
+@@ -1255,7 +1255,7 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
+                     for id in removedMessageIds {
+                         if !validMessageIds.contains(id) {
+                             // Ayu: a message the server no longer has is tagged as deleted instead of removed.
+-                            if AyuConfig.keepDeletedMessages && id.namespace == Namespaces.Message.Cloud {
++                            if id.namespace == Namespaces.Message.Cloud && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId) {
+                                 ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: [id])
+                             } else {
+                                 _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
+@@ -1715,7 +1715,7 @@ extension AccountStateManager.Impl {
+             for id in box.absent where !box.answerIds.contains(id) && transaction.messageExists(id: id) {
+                 // The server no longer has it, whatever the view's tag (I-1: untagging it kept a ghost, stamped).
+                 // Ayu: a message the server no longer has is tagged as deleted instead of removed.
+-                if AyuConfig.keepDeletedMessages && id.namespace == Namespaces.Message.Cloud {
++                if id.namespace == Namespaces.Message.Cloud && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId) {
+                     ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: [id])
+                 } else {
+                     _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
+diff --git a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
+index 41bd4637..774d0664 100644
+--- a/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
++++ b/submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift
+@@ -326,9 +326,25 @@ extension ReplayContext {
+     
+     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
+         if AyuConfig.keepDeletedMessages {
+-            ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: transaction.messageIdsForGlobalIds(ids))
++            var restGlobalIds: [Int32] = []
++            for globalId in ids {
++                let resolved = transaction.messageIdsForGlobalIds([globalId])
++                if !resolved.isEmpty, let first = resolved.first, ayuShouldKeepDeleted(transaction: transaction, peerId: first.peerId) {
++                    ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: resolved)
++                } else {
++                    restGlobalIds.append(globalId)
++                }
++            }
++            if restGlobalIds.isEmpty {
++                return
++            }
++            applyDeleteMessagesWithGlobalIdsRegular(restGlobalIds)
+             return
+         }
++        applyDeleteMessagesWithGlobalIdsRegular(ids)
++    }
++    
++    func applyDeleteMessagesWithGlobalIdsRegular(_ ids: [Int32]) {
+         // An id that names no stored message names no chat: the counters that could count it are forgotten.
+         let attributed = transaction.messageIdsForGlobalIds(ids).count
+         var resourceIds: [MediaResourceId] = []
+@@ -347,8 +363,8 @@ extension ReplayContext {
+     func applyDeleteMessages(_ ids: [MessageId]) {
+         if AyuConfig.keepDeletedMessages {
+             let keepSecret = AyuConfig.keepSecretChatMessages
+-            let keptIds = ids.filter { keepSecret || $0.peerId.namespace != Namespaces.Peer.SecretChat }
+-            let removedIds = ids.filter { !keepSecret && $0.peerId.namespace == Namespaces.Peer.SecretChat }
++            let keptIds = ids.filter { (keepSecret || $0.peerId.namespace != Namespaces.Peer.SecretChat) && ayuShouldKeepDeleted(transaction: transaction, peerId: $0.peerId) }
++            let removedIds = ids.filter { !((keepSecret || $0.peerId.namespace != Namespaces.Peer.SecretChat) && ayuShouldKeepDeleted(transaction: transaction, peerId: $0.peerId)) }
+             ayuKeepMessagesInsteadOfDeleting(transaction: transaction, ids: keptIds)
+             if removedIds.isEmpty {
+                 return
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessages.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessages.swift
+index 6268eed8..dc1197c5 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessages.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessages.swift
+@@ -76,7 +76,7 @@ public func _internal_deleteMessages(transaction: Transaction, mediaBox: MediaBo
+ 
+ func _internal_deleteAllMessagesWithAuthor(transaction: Transaction, mediaBox: MediaBox, peerId: PeerId, authorId: PeerId, namespace: MessageId.Namespace) {
+     // Ayu: "delete all messages of a member" keeps them here. The server's deletion update tags them as deleted instead.
+-    if AyuConfig.keepDeletedMessages {
++    if ayuShouldKeepDeleted(transaction: transaction, peerId: peerId) {
+         return
+     }
+     var resourceIds: [MediaResourceId] = []
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift b/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift
+index 9b00c652..e8894d03 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Messages/DeleteMessagesInteractively.swift
+@@ -181,7 +181,7 @@ func deleteMessagesInteractively(transaction: Transaction, stateManager: Account
+         for id in locallyRemovedIds {
+             let isCloud = id.namespace == Namespaces.Message.Cloud
+             let isSecret = id.peerId.namespace == Namespaces.Peer.SecretChat
+-            let eligible = (isCloud && !isSecret) || (isSecret && keepSecret)
++            let eligible = ((isCloud && !isSecret) || (isSecret && keepSecret)) && ayuShouldKeepDeleted(transaction: transaction, peerId: id.peerId)
+             if eligible, let message = transaction.getMessage(id), !message.attributes.contains(where: { $0 is AyuDeletedMessageAttribute }) {
+                 keptIds.append(id)
+             } else {
+@@ -246,7 +246,7 @@ func _internal_clearHistoryInteractively(postbox: Postbox, peerId: PeerId, threa
+                 }
+             
+                 _internal_clearHistory(transaction: transaction, mediaBox: postbox.mediaBox, peerId: peerId, threadId: threadId, namespaces: .not(Namespaces.Message.allNonRegular))
+-                if !AyuConfig.keepDeletedMessages, threadId == nil, let topIndex = topIndex, topIndex.id.id >= 1 {
++                if !ayuShouldKeepDeleted(transaction: transaction, peerId: peerId), threadId == nil, let topIndex = topIndex, topIndex.id.id >= 1 {
+                     // The whole cleared range is recorded as recently deleted, as `removeMessagesInRange` records one
+                     // (the owner's ruling on M6b's P2): the clear removes only what is stored, and a fill in flight
+                     // can bring older messages never stored here, which must not be written under the cleared top.
+@@ -261,7 +261,7 @@ func _internal_clearHistoryInteractively(postbox: Postbox, peerId: PeerId, threa
+                     cloudChatAddClearHistoryOperation(transaction: transaction, peerId: migrationReference.maxMessageId.peerId, threadId: threadId, explicitTopMessageId: MessageId(peerId: migrationReference.maxMessageId.peerId, namespace: migrationReference.maxMessageId.namespace, id: migrationReference.maxMessageId.id + 1), minTimestamp: nil, maxTimestamp: nil, type: CloudChatClearHistoryType(type))
+                     _internal_clearHistory(transaction: transaction, mediaBox: postbox.mediaBox, peerId: migrationReference.maxMessageId.peerId, threadId: threadId, namespaces: .all)
+                 }
+-                if !AyuConfig.keepDeletedMessages, let topIndex = topIndex {
++                if !ayuShouldKeepDeleted(transaction: transaction, peerId: peerId), let topIndex = topIndex {
+                     if peerId.namespace == Namespaces.Peer.CloudUser {
+                         var addEmptyMessage = false
+                         if threadId == nil {
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/PageCore/ProfileMyProfileEditPage.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/PageCore/ProfileMyProfileEditPage.swift
+index b52a18a2..d3252070 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/PageCore/ProfileMyProfileEditPage.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/PageCore/ProfileMyProfileEditPage.swift
+@@ -35,7 +35,7 @@ enum ProfileMyProfileEditPage {
+         }
+         var phone = ""
+         if case let .user(user) = data?.peer, let number = user.phone {
+-            phone = formatPhoneNumber(context: context, number: number)
++            phone = AyuConfig.hidePhone ? AyuConfig.maskedPhone : formatPhoneNumber(context: context, number: number)
+         }
+         var username = ""
+         if let addressName = data?.peer?.addressName, !addressName.isEmpty {
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift
+index 2ed1688f..5f5613a5 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileScreenComponent.swift
+@@ -1358,7 +1358,33 @@ final class ProfileScreenComponent: Component {
+                 }
+                 // The rows' text is built in the sentinel colours, the same in both looks; the cards draw it in `cardColors`
+                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
+-                let infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
++                var infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
++                // AyuGram: the peer's ID as a row of the info card (users, bots, groups, channels, my own profile).
++                if let ayuPeerId = component.data?.peer?.id {
++                    let ayuRawId = ayuPeerId.id._internalGetInt64Value()
++                    let ayuIdText: String
++                    if ayuPeerId.namespace == Namespaces.Peer.CloudChannel {
++                        ayuIdText = "-100\(ayuRawId)"
++                    } else if ayuPeerId.namespace == Namespaces.Peer.CloudGroup {
++                        ayuIdText = "-\(ayuRawId)"
++                    } else {
++                        ayuIdText = "\(ayuRawId)"
++                    }
++                    let ayuRow = ProfileInfoCardView.Row(
++                        id: "ayuId",
++                        label: "ID",
++                        value: NSAttributedString(string: ayuIdText, attributes: ProfileInfoCardView.valueAttributes(color: ProfileInfoCardView.textSentinels.value)),
++                        hasTap: true,
++                        accessibilityLabel: "ID, \(ayuIdText)",
++                        accessibilityMoreLabel: environment.strings.Common_More
++                    )
++                    let ayuInteraction = ProfileRowInteraction(tap: .perform(.copyLink(ayuIdText)), menu: [])
++                    var ayuIndex = 0
++                    if let index = infoRows.lastIndex(where: { $0.row.id == "username" || $0.row.id == "phone" || $0.row.id == "groupLink" }) {
++                        ayuIndex = index + 1
++                    }
++                    infoRows.insert((row: ayuRow, interaction: ayuInteraction), at: ayuIndex)
++                }
+                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
+                 let infoRowHeights = self.infoCardView.measure(rows: infoRows.map(\.row), width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
+                 let encryptionKeyImage = component.data?.encryptionKeyFingerprint.flatMap { secretChatKeyImage($0, size: CGSize(width: 24.0, height: 24.0)) }
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileSnapshotAdapter.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileSnapshotAdapter.swift
+index 9b2cd443..4d62962f 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileSnapshotAdapter.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/ProfileSnapshotAdapter.swift
+@@ -174,7 +174,7 @@ extension ProfileSnapshot {
+             isFake: user.isFake,
+             isScam: user.isScam,
+             isBlocked: cachedUserData?.isBlocked ?? false,
+-            phone: user.phone.flatMap { $0.isEmpty ? nil : formatPhoneNumber(context: context, number: $0) },
++            phone: user.phone.flatMap { $0.isEmpty ? nil : ((AyuConfig.hidePhone && user.id == context.account.peerId) ? AyuConfig.maskedPhone : formatPhoneNumber(context: context, number: $0)) },
+             usernames: usernames,
+             birthday: birthday,
+             about: cachedUserData?.about,
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift
+index da76cf78..ac77cd85 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsActions.swift
+@@ -24,6 +24,7 @@ import SettingsModel
+ /// Where a Settings row (or one of its actions) goes: today's `PeerInfoSettingsSection` (`PeerInfoScreen.swift`), for
+ /// the Settings tab.
+ enum SettingsDestination {
++    case ayuGram
+     case avatar
+     case edit
+     case proxy
+@@ -210,6 +211,8 @@ extension SettingsScreen {
+             self.trimPush(dataAndStorageController(context: context))
+         case .appearance:
+             self.trimPush(themeSettingsController(context: context))
++        case .ayuGram:
++            self.trimPush(ayuSettingsController(context: context))
+         case .language:
+             self.trimPush(LocalizationListController(context: context))
+         case .premium:
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsHeaderTaps.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsHeaderTaps.swift
+index c1d9806f..66e56168 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsHeaderTaps.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsHeaderTaps.swift
+@@ -25,7 +25,7 @@ extension SettingsScreen {
+                 guard let self else {
+                     return
+                 }
+-                UIPasteboard.general.string = formatPhoneNumber(context: self.context, number: phone)
++                UIPasteboard.general.string = AyuConfig.hidePhone ? AyuConfig.maskedPhone : formatPhoneNumber(context: self.context, number: phone)
+                 let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+                 self.present(UndoOverlayController(presentationData: presentationData, content: .copy(text: presentationData.strings.Conversation_PhoneCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
+             }))
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift
+index d1f97fdc..740ba014 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsRowViews.swift
+@@ -220,6 +220,8 @@ enum SettingsRowBuilder {
+                 case .language:
+                     let languageName = strings.primaryComponent.localizedName
+                     cardRows.append(disclosure("language", icon: PresentationResourcesSettings.language, title: strings.Settings_AppLanguage, value: .text(languageName.isEmpty ? strings.Localization_LanguageName : languageName), destination: .language))
++                case .ayuGram:
++                    cardRows.append(disclosure("ayuGram", icon: PresentationResourcesSettings.security, title: "AyuGram", destination: .ayuGram))
+                 case .premium:
+                     cardRows.append(disclosure("premium", icon: PresentationResourcesSettings.premium, title: strings.Settings_Premium, destination: .premium))
+                 case let .stars(showsBalance):
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsScreenComponent.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsScreenComponent.swift
+index 7fc6ee30..e65b12a5 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsScreenComponent.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsScreenComponent.swift
+@@ -171,7 +171,7 @@ final class SettingsScreenComponent: Component {
+             }
+             var parts: [String] = []
+             if let phone = user.phone, !phone.isEmpty {
+-                parts.append(formatPhoneNumber(context: context, number: phone))
++                parts.append(AyuConfig.hidePhone ? AyuConfig.maskedPhone : formatPhoneNumber(context: context, number: phone))
+             }
+             if let username = user.addressName, !username.isEmpty {
+                 parts.append("@\(username)")
+diff --git a/submodules/TelegramUI/Components/Settings/SettingsModel/Sources/SettingsRows.swift b/submodules/TelegramUI/Components/Settings/SettingsModel/Sources/SettingsRows.swift
+index a1e5ad4e..a7d3437d 100644
+--- a/submodules/TelegramUI/Components/Settings/SettingsModel/Sources/SettingsRows.swift
++++ b/submodules/TelegramUI/Components/Settings/SettingsModel/Sources/SettingsRows.swift
+@@ -122,6 +122,7 @@ public enum SettingsRow: Equatable {
+     case appearance
+     case powerSaving(isOn: Bool)
+     case language
++    case ayuGram
+     case premium
+     case stars(showsBalance: Bool)
+     case ton
+@@ -211,7 +212,7 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection,
+     shortcuts.append(.chatFolders)
+     rows[.shortcuts] = shortcuts
+ 
+-    rows[.advanced] = [.notifications(warning: f.notificationsWarning), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: f.powerSavingOn), .language]
++    rows[.advanced] = [.notifications(warning: f.notificationsWarning), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: f.powerSavingOn), .language, .ayuGram]
+ 
+     var payment: [SettingsRow] = []
+     let showsPremium = !f.premiumDisabled || f.contextIsPremium
+diff --git a/submodules/TelegramUI/Components/Settings/SettingsModel/Tests/SettingsModelTests.swift b/submodules/TelegramUI/Components/Settings/SettingsModel/Tests/SettingsModelTests.swift
+index 06ae9389..9355d17a 100644
+--- a/submodules/TelegramUI/Components/Settings/SettingsModel/Tests/SettingsModelTests.swift
++++ b/submodules/TelegramUI/Components/Settings/SettingsModel/Tests/SettingsModelTests.swift
+@@ -78,7 +78,7 @@ final class SettingsModelTests: XCTestCase {
+         var f = self.facts()
+         f.notificationsWarning = true
+         f.powerSavingOn = true
+-        XCTAssertEqual(self.rows(f, in: .advanced), [.notifications(warning: true), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: true), .language])
++        XCTAssertEqual(self.rows(f, in: .advanced), [.notifications(warning: true), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: true), .language, .ayuGram])
+     }
+ 
+     func testPaymentRowsFollowPremiumDisabledAndBalances() {
