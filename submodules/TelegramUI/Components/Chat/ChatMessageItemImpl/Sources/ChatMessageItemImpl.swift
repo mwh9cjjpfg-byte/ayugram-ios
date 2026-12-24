@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import AVFoundation
 import AsyncDisplayKit
 import Display
 import SwiftSignalKit
@@ -17,6 +18,88 @@ import ChatMessageItemView
 import ChatMessageStickerItemNode
 import ChatMessageAnimatedStickerItemNode
 import ChatMessageBubbleItemNode
+
+
+private func ayuVisualMessageMedia(_ message: EngineRawMessage, context: AccountContext) -> EngineRawMessage {
+    guard AyuConfig.visualMessageEditor,
+          let override = AyuConfig.visualMediaOverride(accountPeerId: context.account.peerId.toInt64(), peerId: message.id.peerId.toInt64(), namespace: message.id.namespace, messageId: message.id.id),
+          let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+        return message
+    }
+
+    let url = documents.appendingPathComponent("AyuVisualOverrides", isDirectory: true).appendingPathComponent(override.fileName)
+    guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
+        return message
+    }
+
+    guard let index = message.media.firstIndex(where: { media in
+        if override.mediaType == "image" {
+            return media is TelegramMediaImage
+        } else {
+            return (media as? TelegramMediaFile)?.isVideo == true
+        }
+    }) else {
+        return message
+    }
+
+    var hasher = Hasher()
+    hasher.combine(message.id)
+    hasher.combine(override.fileName)
+    let resourceId = Int64(hasher.finalize())
+    let resource = LocalFileMediaResource(fileId: resourceId, size: Int64(data.count))
+    context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
+
+    var media = message.media
+    if override.mediaType == "image" {
+        guard let image = UIImage(data: data) else {
+            return message
+        }
+        let pixelSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let dimensions = PixelDimensions(pixelSize)
+        let representation = TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
+        let replacement = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: resourceId), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        media[index] = replacement
+    } else {
+        let asset = AVURLAsset(url: url)
+        let duration = asset.duration.seconds.isFinite ? max(0.1, asset.duration.seconds) : 1.0
+        let videoTrack = asset.tracks(withMediaType: .video).first
+        let rawVideoSize = videoTrack?.naturalSize ?? CGSize(width: 1280.0, height: 720.0)
+        let transformedVideoSize = videoTrack.map { rawVideoSize.applying($0.preferredTransform) } ?? rawVideoSize
+        let videoSize = CGSize(width: abs(transformedVideoSize.width), height: abs(transformedVideoSize.height))
+        let dimensions = PixelDimensions(videoSize)
+        let thumbnailGenerator = AVAssetImageGenerator(asset: asset)
+        thumbnailGenerator.appliesPreferredTrackTransform = true
+        let thumbnailData = (try? thumbnailGenerator.copyCGImage(at: CMTime(seconds: 0.1, preferredTimescale: 600), actualTime: nil)).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.65) }
+        let fileExtension = url.pathExtension.lowercased()
+        let mimeType = fileExtension == "mov" ? "video/quicktime" : (fileExtension == "m4v" ? "video/x-m4v" : "video/mp4")
+        let replacement = TelegramMediaFile(
+            fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: resourceId),
+            partialReference: nil,
+            resource: resource,
+            previewRepresentations: [],
+            videoThumbnails: [],
+            immediateThumbnailData: thumbnailData,
+            mimeType: mimeType,
+            size: Int64(data.count),
+            attributes: [
+                .FileName(fileName: url.lastPathComponent),
+                .Video(duration: duration, size: dimensions, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)
+            ],
+            alternativeRepresentations: []
+        )
+        media[index] = replacement
+    }
+    return message.withUpdatedMedia(media)
+}
+
+private func ayuVisualMessageContent(_ content: ChatMessageItemContent, context: AccountContext) -> ChatMessageItemContent {
+    switch content {
+    case let .message(message, read, selection, attributes, location):
+        return .message(message: ayuVisualMessageMedia(message, context: context), read: read, selection: selection, attributes: attributes, location: location)
+    case let .group(messages):
+        return .group(messages: messages.map { (ayuVisualMessageMedia($0.0, context: context), $0.1, $0.2, $0.3, $0.4) })
+    }
+}
 
 public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible {
     public let presentationData: ChatPresentationData
@@ -106,12 +189,13 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
     }
     
     public init(presentationData: ChatPresentationData, context: AccountContext, chatLocation: ChatLocation, associatedData: ChatMessageItemAssociatedData, controllerInteraction: ChatControllerInteraction, content: ChatMessageItemContent, disableDate: Bool = false, additionalContent: ChatMessageItemAdditionalContent? = nil) {
+        let effectiveContent = ayuVisualMessageContent(content, context: context)
         self.presentationData = presentationData
         self.context = context
         self.chatLocation = chatLocation
         self.associatedData = associatedData
         self.controllerInteraction = controllerInteraction
-        self.content = content
+        self.content = effectiveContent
         self.disableDate = disableDate || !controllerInteraction.chatIsRotated
         self.additionalContent = additionalContent
         
@@ -119,14 +203,14 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
         if case .messageOptions = associatedData.subject {
             isMessageOptions = true
         }
-        let bubbleStyle = chatMessageBubbleStyle(bubbleMode: presentationData.chatBubbleCorners.bubbleMode, isMessageOptions: isMessageOptions, incoming: content.effectivelyIncoming(context.account.peerId, associatedData: associatedData), message: content.firstMessage)
+        let bubbleStyle = chatMessageBubbleStyle(bubbleMode: presentationData.chatBubbleCorners.bubbleMode, isMessageOptions: isMessageOptions, incoming: effectiveContent.effectivelyIncoming(context.account.peerId, associatedData: associatedData), message: effectiveContent.firstMessage)
         self.bubbleStyle = bubbleStyle
         
         var avatarHeader: ChatMessageAvatarHeader?
-        let incoming = content.effectivelyIncoming(self.context.account.peerId)
-        let isEphemeralMessage = Namespaces.Message.allEphemeral.contains(content.firstMessage.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(content.firstMessage.id.namespace)
+        let incoming = effectiveContent.effectivelyIncoming(self.context.account.peerId)
+        let isEphemeralMessage = Namespaces.Message.allEphemeral.contains(effectiveContent.firstMessage.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(effectiveContent.firstMessage.id.namespace)
         let isEphemeralBroadcastMessage: Bool
-        if isEphemeralMessage, let channel = content.firstMessage.peers[content.firstMessage.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
+        if isEphemeralMessage, let channel = effectiveContent.firstMessage.peers[effectiveContent.firstMessage.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
             isEphemeralBroadcastMessage = true
         } else {
             isEphemeralBroadcastMessage = false
@@ -135,70 +219,70 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
         var effectiveAuthor: EngineRawPeer?
         var displayAuthorInfo: Bool
         
-        let messagePeerId: EnginePeer.Id = chatLocation.peerId ?? content.firstMessage.id.peerId
+        let messagePeerId: EnginePeer.Id = chatLocation.peerId ?? effectiveContent.firstMessage.id.peerId
         var headerSeparableThreadId: Int64?
         var headerDisplayPeer: ChatMessageDateHeader.HeaderData?
         
         do {
             let peerId = messagePeerId
             if peerId.isRepliesOrSavedMessages(accountPeerId: context.account.peerId) {
-                if let forwardInfo = content.firstMessage.forwardInfo {
+                if let forwardInfo = effectiveContent.firstMessage.forwardInfo {
                     effectiveAuthor = forwardInfo.author
                     if effectiveAuthor == nil, let authorSignature = forwardInfo.authorSignature  {
                         effectiveAuthor = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.Empty, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(authorSignature.persistentHashValue % 32))), accessHash: nil, firstName: authorSignature, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
                     }
                 }
-                if let sourceAuthorInfo = content.firstMessage.sourceAuthorInfo {
-                    if let originalAuthor = sourceAuthorInfo.originalAuthor, let peer = content.firstMessage.peers[originalAuthor] {
+                if let sourceAuthorInfo = effectiveContent.firstMessage.sourceAuthorInfo {
+                    if let originalAuthor = sourceAuthorInfo.originalAuthor, let peer = effectiveContent.firstMessage.peers[originalAuthor] {
                         effectiveAuthor = peer
                     } else if let authorSignature = sourceAuthorInfo.originalAuthorName {
                         effectiveAuthor = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.Empty, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(authorSignature.persistentHashValue % 32))), accessHash: nil, firstName: authorSignature, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
                     }
                 }
                 if peerId.isVerificationCodes && effectiveAuthor == nil {
-                    effectiveAuthor = content.firstMessage.author
+                    effectiveAuthor = effectiveContent.firstMessage.author
                 }
                 displayAuthorInfo = incoming && effectiveAuthor != nil
             } else {
-                effectiveAuthor = content.firstMessage.author
-                for attribute in content.firstMessage.attributes {
+                effectiveAuthor = effectiveContent.firstMessage.author
+                for attribute in effectiveContent.firstMessage.attributes {
                     if let attribute = attribute as? SourceReferenceMessageAttribute {
-                        effectiveAuthor = content.firstMessage.peers[attribute.messageId.peerId]
+                        effectiveAuthor = effectiveContent.firstMessage.peers[attribute.messageId.peerId]
                         break
                     }
                 }
                 displayAuthorInfo = incoming && peerId.isGroupOrChannel && effectiveAuthor != nil
                 
-                if let _ = content.firstMessage.guestChatAttribute {
+                if let _ = effectiveContent.firstMessage.guestChatAttribute {
                     displayAuthorInfo = true
                 }
                 
                 // Without bubbles, in a chat with a person their avatar and name head their runs, as in a group, so their
                 // side reads apart from yours; the item nodes keep the avatar column clear from the same answer.
-                if bubbleStyle.isBubbleless, chatMessageBubblelessPrivateChatHasAvatar(style: bubbleStyle, isPreview: presentationData.isPreview, chatPeer: content.firstMessage.peers[peerId].flatMap({ EnginePeer($0) })) {
+                if bubbleStyle.isBubbleless, chatMessageBubblelessPrivateChatHasAvatar(style: bubbleStyle, isPreview: presentationData.isPreview, chatPeer: effectiveContent.firstMessage.peers[peerId].flatMap({ EnginePeer($0) })) {
                     displayAuthorInfo = effectiveAuthor != nil
                 }
                 
-                if let chatPeer = content.firstMessage.peers[content.firstMessage.id.peerId], chatPeer.isForumOrMonoForum {
+                if let chatPeer = effectiveContent.firstMessage.peers[effectiveContent.firstMessage.id.peerId], chatPeer.isForumOrMonoForum {
                     if case .replyThread = chatLocation {
                         if chatPeer.isMonoForum && chatLocation.threadId != context.account.peerId.toInt64() {
                             displayAuthorInfo = false
                         }
                     } else {
                         if chatPeer.isMonoForum {
-                            if let chatPeer = chatPeer as? TelegramChannel, let linkedMonoforumId = chatPeer.linkedMonoforumId, let mainChannel = content.firstMessage.peers[linkedMonoforumId] as? TelegramChannel, mainChannel.hasPermission(.manageDirect) {
-                                headerSeparableThreadId = content.firstMessage.threadId
+                            if let chatPeer = chatPeer as? TelegramChannel, let linkedMonoforumId = chatPeer.linkedMonoforumId, let mainChannel = effectiveContent.firstMessage.peers[linkedMonoforumId] as? TelegramChannel, mainChannel.hasPermission(.manageDirect) {
+                                headerSeparableThreadId = effectiveContent.firstMessage.threadId
                                 
-                                if let threadId = content.firstMessage.threadId, let peer = content.firstMessage.peers[EnginePeer.Id(threadId)] {
+                                if let threadId = effectiveContent.firstMessage.threadId, let peer = effectiveContent.firstMessage.peers[EnginePeer.Id(threadId)] {
                                     headerDisplayPeer = ChatMessageDateHeader.HeaderData(contents: .peer(EnginePeer(peer)))
                                 }
                             }
-                        } else if let threadId = content.firstMessage.threadId {
-                            if let threadInfo = content.firstMessage.associatedThreadInfo {
-                                headerSeparableThreadId = content.firstMessage.threadId
+                        } else if let threadId = effectiveContent.firstMessage.threadId {
+                            if let threadInfo = effectiveContent.firstMessage.associatedThreadInfo {
+                                headerSeparableThreadId = effectiveContent.firstMessage.threadId
                                 headerDisplayPeer = ChatMessageDateHeader.HeaderData(contents: .thread(id: threadId, info: threadInfo))
-                            } else if content.firstMessage.threadId == EngineMessage.newTopicThreadId {
-                                headerSeparableThreadId = content.firstMessage.threadId
+                            } else if effectiveContent.firstMessage.threadId == EngineMessage.newTopicThreadId {
+                                headerSeparableThreadId = effectiveContent.firstMessage.threadId
                                 headerDisplayPeer = ChatMessageDateHeader.HeaderData(contents: .thread(id: threadId, info: EngineRawMessage.AssociatedThreadInfo(
                                     title: presentationData.strings.Chat_MessageHeaderBotNewThread,
                                     icon: nil,
@@ -219,7 +303,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
             isScheduledMessages = true
         }
         
-        self.dateHeader = ChatMessageDateHeader(timestamp: content.index.timestamp, separableThreadId: nil, scheduled: isScheduledMessages, displayHeader: nil, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { timestamp, alreadyThere in
+        self.dateHeader = ChatMessageDateHeader(timestamp: effectiveContent.index.timestamp, separableThreadId: nil, scheduled: isScheduledMessages, displayHeader: nil, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { timestamp, alreadyThere in
             var calendar = NSCalendar.current
             calendar.timeZone = TimeZone(abbreviation: "UTC")!
             let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
@@ -231,7 +315,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
         })
         
         if let headerSeparableThreadId, let headerDisplayPeer, !(associatedData.subject?.isService ?? false) {
-            self.topicHeader = ChatMessageDateHeader(timestamp: content.index.timestamp, separableThreadId: headerSeparableThreadId, scheduled: false, displayHeader: headerDisplayPeer, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { _, _ in
+            self.topicHeader = ChatMessageDateHeader(timestamp: effectiveContent.index.timestamp, separableThreadId: headerSeparableThreadId, scheduled: false, displayHeader: headerDisplayPeer, presentationData: presentationData, controllerInteraction: controllerInteraction, context: context, action: { _, _ in
                 controllerInteraction.updateChatLocationThread(headerSeparableThreadId, nil)
             })
         } else {
@@ -239,7 +323,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
         }
         
         if displayAuthorInfo {
-            let message = content.firstMessage
+            let message = effectiveContent.firstMessage
             // Without bubbles a service message, expired media included, has no avatar beside it.
             var hasActionMedia = bubbleStyle == .bubblelessService
             for media in message.media {
@@ -281,7 +365,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
                     var storyStats: EnginePeerStoryStats?
                     if case .peer(id: context.account.peerId) = chatLocation {
                     } else {
-                        switch content {
+                        switch effectiveContent {
                         case let .message(_, _, _, attributes, _):
                             storyStats = attributes.authorStoryStats
                         case let .group(messages):
@@ -289,7 +373,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
                         }
                     }
                     
-                    avatarHeader = ChatMessageAvatarHeader(timestamp: content.index.timestamp, peerId: effectiveAuthor.id, peer: EnginePeer(effectiveAuthor), messageReference: MessageReference(message), message: EngineMessage(message), presentationData: presentationData, context: context, controllerInteraction: controllerInteraction, storyStats: storyStats)
+                    avatarHeader = ChatMessageAvatarHeader(timestamp: effectiveContent.index.timestamp, peerId: effectiveAuthor.id, peer: EnginePeer(effectiveAuthor), messageReference: MessageReference(message), message: EngineMessage(message), presentationData: presentationData, context: context, controllerInteraction: controllerInteraction, storyStats: storyStats)
                 }
             }
         }

@@ -3,6 +3,7 @@ import UIKit
 import TelegramCore
 import AsyncDisplayKit
 import Display
+import PromptUI
 import UIKit
 import SwiftSignalKit
 import MobileCoreServices
@@ -1233,6 +1234,67 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
         }
 
+
+        if AyuConfig.visualMessageEditor, messages.count == 1, !isAction {
+            let accountPeerId = context.account.peerId.toInt64()
+            let peerId = message.id.peerId.toInt64()
+            let namespace = message.id.namespace
+            let messageId = message.id.id
+            let visualText = AyuConfig.visualMessageText(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+            let visualMedia = message.media.first(where: { $0 is TelegramMediaImage || (($0 as? TelegramMediaFile)?.isVideo == true) })
+            let hasVisualOverride = AyuConfig.hasVisualMessageOverride(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+
+            if visualMedia != nil {
+                let isVideo = (visualMedia as? TelegramMediaFile)?.isVideo == true
+                actions.append(.action(ContextMenuActionItem(text: "Изменить визуально", icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, f in
+                    f(.dismissWithoutContent)
+                    if #available(iOS 14.0, *) {
+                        (interfaceInteraction.chatController() as? ChatControllerImpl)?.presentVisualMessageMediaPicker(messageId: message.id, isVideo: isVideo)
+                    }
+                })))
+                if !message.text.isEmpty {
+                    actions.append(.action(ContextMenuActionItem(text: "Изменить подпись визуально", icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, f in
+                        f(.dismissWithoutContent)
+                        let prompt = promptController(context: context, text: "Изменить подпись визуально", value: visualText ?? message.text, placeholder: nil, characterLimit: 4096, apply: { value in
+                            guard let value else { return }
+                            AyuConfig.setVisualMessageText(value, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+                            controllerInteraction.requestMessageUpdate(message.id, false, nil)
+                        })
+                        controllerInteraction.presentController(prompt, nil)
+                    })))
+                }
+            } else if !message.text.isEmpty {
+                actions.append(.action(ContextMenuActionItem(text: "Изменить визуально", icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, f in
+                    f(.dismissWithoutContent)
+                    let prompt = promptController(context: context, text: "Изменить визуально", value: visualText ?? message.text, placeholder: nil, characterLimit: 4096, apply: { value in
+                        guard let value else { return }
+                        AyuConfig.setVisualMessageText(value, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+                        controllerInteraction.requestMessageUpdate(message.id, false, nil)
+                    })
+                    controllerInteraction.presentController(prompt, nil)
+                })))
+            }
+
+            if hasVisualOverride {
+                actions.append(.action(ContextMenuActionItem(text: "Вернуть к оригиналу", icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Back"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, f in
+                    f(.dismissWithoutContent)
+                    AyuConfig.setVisualMessageText(nil, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+                    if let oldFileName = AyuConfig.setVisualMediaOverride(fileName: nil, mediaType: nil, accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId) {
+                        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("AyuVisualOverrides", isDirectory: true)
+                        try? FileManager.default.removeItem(at: directory.appendingPathComponent(oldFileName))
+                    }
+                    controllerInteraction.requestMessageUpdate(message.id, false, nil)
+                })))
+            }
+        }
         
         if let ayuHistory = messages[0].attributes.first(where: { $0 is AyuEditHistoryMessageAttribute }) as? AyuEditHistoryMessageAttribute, !ayuHistory.texts.isEmpty, ayuHistory.texts.count == ayuHistory.dates.count {
             actions.append(.action(ContextMenuActionItem(text: "История правок", icon: { theme in

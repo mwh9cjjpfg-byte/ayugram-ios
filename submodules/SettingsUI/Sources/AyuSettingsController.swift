@@ -28,6 +28,7 @@ private enum AyuSettingsToggle {
     case keepGroups
     case keepChannels
     case keepBots
+    case visualMessageEditor
 }
 
 private enum AyuSettingsInput {
@@ -72,7 +73,8 @@ private struct AyuSettingsSnapshot: Equatable {
                 AyuConfig.keepInPrivateChats,
                 AyuConfig.keepInGroups,
                 AyuConfig.keepInChannels,
-                AyuConfig.keepInBots
+                AyuConfig.keepInBots,
+                AyuConfig.visualMessageEditor
             ],
             deletedMark: AyuConfig.deletedMark,
             editedMark: AyuConfig.editedMark ?? "",
@@ -192,37 +194,38 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.toggle(16, 1, "В каналах", .keepChannels, v[16]))
     entries.append(.toggle(17, 1, "В ботах", .keepBots, v[17]))
     entries.append(.input(18, 1, "Не сохранять в чатах (ID)", snapshot.keepExcluded.isEmpty ? "нет" : snapshot.keepExcluded, .keepExcluded))
-    entries.append(.footer(19, 1, "Четыре переключателя выше работают, пока включён главный. Исключения: ID чатов через запятую, как их показывает профиль (пользователь: 123, группа: -123, канал и супергруппа: -100123). В них удалённое удаляется как обычно. Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок»."))
+    entries.append(.toggle(19, 1, "Визуальное изменение сообщений", .visualMessageEditor, v[18]))
+    entries.append(.footer(29, 1, "Четыре переключателя выше работают, пока включён главный. Исключения: ID чатов через запятую, как их показывает профиль (пользователь: 123, группа: -123, канал и супергруппа: -100123). В них удалённое удаляется как обычно. Удалённые сообщения остаются в чате на этом устройстве (личные чаты, группы и каналы), и когда их удалил собеседник, и когда ты сам (у себя или у всех). Чтобы убрать такое сообщение совсем, удали его ещё раз. У изменённых сообщений в меню появляется «История правок». Визуальное изменение текста и медиа действует только на этом устройстве."))
     
-    entries.append(.header(20, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
-    entries.append(.toggle(21, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
-    entries.append(.toggle(22, 2, "Скрыть уведомл. о скрине", .screenshotNotices, v[6]))
-    entries.append(.footer(23, 2, "Сохранение игнорирует удаление и таймеры самоуничтожения в секретных чатах. Нужен включённый пункт «Сохранять удалённые сообщения»."))
+    entries.append(.header(30, 2, "СЕКРЕТНЫЕ ЧАТЫ"))
+    entries.append(.toggle(31, 2, "Секретные чаты: сохранять", .keepSecret, v[5]))
+    entries.append(.toggle(32, 2, "Скрыть уведомл. о скрине", .screenshotNotices, v[6]))
+    entries.append(.footer(33, 2, "Сохранение игнорирует удаление и таймеры самоуничтожения в секретных чатах. Нужен включённый пункт «Сохранять удалённые сообщения»."))
     
-    entries.append(.header(30, 3, "СГОРАЮЩИЕ МЕДИА И СКРИНШОТЫ"))
-    entries.append(.toggle(31, 3, "Сохранять сгорающие", .keepMedia, v[9]))
-    entries.append(.toggle(32, 3, "Разрешить скриншоты везде", .allowShots, v[10]))
-    entries.append(.toggle(33, 3, "Пересылка из защищённых", .bypassCopyProtection, v[11]))
-    entries.append(.footer(34, 3, "Фото, видео и кружки «на один просмотр» остаются после открытия. Открой медиа один раз, чтобы оно скачалось. Последний пункт снимает запрет пересылки, поставленный владельцем канала или группы. Применяй на свою ответственность. После изменения перезапусти приложение."))
+    entries.append(.header(40, 3, "СГОРАЮЩИЕ МЕДИА И СКРИНШОТЫ"))
+    entries.append(.toggle(41, 3, "Сохранять сгорающие", .keepMedia, v[9]))
+    entries.append(.toggle(42, 3, "Разрешить скриншоты везде", .allowShots, v[10]))
+    entries.append(.toggle(43, 3, "Пересылка из защищённых", .bypassCopyProtection, v[11]))
+    entries.append(.footer(44, 3, "Фото, видео и кружки «на один просмотр» остаются после открытия. Открой медиа один раз, чтобы оно скачалось. Последний пункт снимает запрет пересылки, поставленный владельцем канала или группы. Применяй на свою ответственность. После изменения перезапусти приложение."))
     
-    entries.append(.header(40, 4, "ПРОЧЕЕ"))
-    entries.append(.toggle(41, 4, "Отключить рекламу", .ads, v[7]))
-    entries.append(.toggle(42, 4, "Активность в чате", .chatActivity, v[12]))
-    entries.append(.toggle(44, 4, "Скрывать мой номер", .hidePhone, v[13]))
-    entries.append(.input(45, 4, "Номер вместо настоящего", snapshot.maskedPhone, .maskedPhone))
-    entries.append(.footer(46, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате. Номер вместо настоящего: «Скрывать мой номер» показывает этот номер в профиле и настройках только у тебя; пустое значение возвращает случайный +888."))
+    entries.append(.header(50, 4, "ПРОЧЕЕ"))
+    entries.append(.toggle(51, 4, "Отключить рекламу", .ads, v[7]))
+    entries.append(.toggle(52, 4, "Активность в чате", .chatActivity, v[12]))
+    entries.append(.toggle(54, 4, "Скрывать мой номер", .hidePhone, v[13]))
+    entries.append(.input(55, 4, "Номер вместо настоящего", snapshot.maskedPhone, .maskedPhone))
+    entries.append(.footer(56, 4, "Активность в чате: рядом со статусом собеседника показывается, когда он последний раз написал, начал печатать или прочитал твоё сообщение именно в вашем чате. Показывает только то, что человек сам сделал в вашем чате. Номер вместо настоящего: «Скрывать мой номер» показывает этот номер в профиле и настройках только у тебя; пустое значение возвращает случайный +888."))
     
-    entries.append(.header(50, 5, "ЛОКАЛЬНЫЙ PREMIUM"))
-    entries.append(.toggle(51, 5, "Локальный Premium", .localPremium, v[8]))
-    entries.append(.footer(52, 5, "Включает Premium-интерфейс только на этом устройстве: эмодзи, реакции, стикеры, эмодзи-статус и цвета профиля. Статус и цвета ставятся обычным способом (Настройки → Изменить профиль), но их видишь только ты. Отправленные Premium-эмодзи и реакции у других выглядят обычными. Чтобы вернуть кнопку покупки Premium, выключи этот пункт и перезапусти приложение."))
+    entries.append(.header(60, 5, "ЛОКАЛЬНЫЙ PREMIUM"))
+    entries.append(.toggle(61, 5, "Локальный Premium", .localPremium, v[8]))
+    entries.append(.footer(62, 5, "Включает Premium-интерфейс только на этом устройстве: эмодзи, реакции, стикеры, эмодзи-статус и цвета профиля. Статус и цвета ставятся обычным способом (Настройки → Изменить профиль), но их видишь только ты. Отправленные Premium-эмодзи и реакции у других выглядят обычными. Чтобы вернуть кнопку покупки Premium, выключи этот пункт и перезапусти приложение."))
     
-    entries.append(.header(60, 6, "ФИЛЬТРЫ"))
-    entries.append(.input(61, 6, "Скрыть от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
-    entries.append(.input(62, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
-    entries.append(.footer(63, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слово как есть или regex; несколько фильтров через ;; (или через |), например: реклама;;скидка. Регистр не важен. После смены заново открой чат."))
+    entries.append(.header(70, 6, "ФИЛЬТРЫ"))
+    entries.append(.input(71, 6, "Скрыть от (ID)", snapshot.filterUserIds.isEmpty ? "нет" : snapshot.filterUserIds, .filterUserIds))
+    entries.append(.input(72, 6, "Скрыть по regex", snapshot.filterRegex.isEmpty ? "нет" : snapshot.filterRegex, .filterRegex))
+    entries.append(.footer(73, 6, "Сообщения скрываются только у тебя на устройстве. ID пользователей через запятую. В поле regex можно писать слово как есть или regex; несколько фильтров через ;; (или через |), например: реклама;;скидка. Регистр не важен. После смены заново открой чат."))
     
-    entries.append(.header(70, 7, "ИГРЫ"))
-    entries.append(.action(71, 7, "Крестики-нолики", .ticTacToe))
+    entries.append(.header(80, 7, "ИГРЫ"))
+    entries.append(.action(81, 7, "Крестики-нолики", .ticTacToe))
     
     return entries
 }
@@ -271,6 +274,8 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 AyuConfig.keepInChannels = value
             case .keepBots:
                 AyuConfig.keepInBots = value
+            case .visualMessageEditor:
+                AyuConfig.visualMessageEditor = value
             }
             statePromise.set(AyuSettingsSnapshot.current())
         },

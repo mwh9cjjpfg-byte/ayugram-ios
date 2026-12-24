@@ -36,6 +36,8 @@ import Camera
 import ComposeTodoScreen
 import ComposePollScreen
 import Photos
+import PhotosUI
+import UniformTypeIdentifiers
 import AttachmentFileController
 import RichTextAttachmentScreen
 import RichTextEditorMessageConversion
@@ -2638,5 +2640,74 @@ extension ChatControllerImpl {
         )
         controller.navigationPresentation = .modal
         self.push(controller)
+    }
+}
+
+
+// MARK: - AyuGram local visual media replacement
+
+@available(iOS 14.0, *)
+extension ChatControllerImpl: PHPickerViewControllerDelegate {
+    func presentVisualMessageMediaPicker(messageId: EngineMessage.Id, isVideo: Bool) {
+        var configuration = PHPickerConfiguration(photoLibrary: .shared())
+        configuration.filter = isVideo ? .videos : .images
+        configuration.selectionLimit = 1
+
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        self.visualMessagePickerTarget = messageId
+        self.visualMessagePickerIsVideo = isVideo
+        self.present(picker, animated: true)
+    }
+
+    public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        let target = self.visualMessagePickerTarget
+        let isVideo = self.visualMessagePickerIsVideo
+        self.visualMessagePickerTarget = nil
+        self.dismiss(animated: true)
+
+        guard let target, let result = results.first else {
+            return
+        }
+
+        let typeIdentifier = isVideo ? UTType.movie.identifier : UTType.image.identifier
+        result.itemProvider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { [weak self] sourceUrl, error in
+            guard let self, let sourceUrl, error == nil else {
+                return
+            }
+
+            let fileManager = FileManager.default
+            guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+                return
+            }
+            let directory = documents.appendingPathComponent("AyuVisualOverrides", isDirectory: true)
+            do {
+                try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+                var fileExtension = sourceUrl.pathExtension
+                if fileExtension.isEmpty {
+                    fileExtension = isVideo ? "mov" : "jpg"
+                }
+                let fileName = "\(UUID().uuidString).\(fileExtension)"
+                let destination = directory.appendingPathComponent(fileName)
+                try fileManager.copyItem(at: sourceUrl, to: destination)
+
+                DispatchQueue.main.async {
+                    let oldFileName = AyuConfig.setVisualMediaOverride(
+                        fileName: fileName,
+                        mediaType: isVideo ? "video" : "image",
+                        accountPeerId: self.context.account.peerId.toInt64(),
+                        peerId: target.peerId.toInt64(),
+                        namespace: target.namespace,
+                        messageId: target.id
+                    )
+                    if let oldFileName, oldFileName != fileName {
+                        try? fileManager.removeItem(at: directory.appendingPathComponent(oldFileName))
+                    }
+                    self.controllerInteraction?.requestMessageUpdate(target, false, nil)
+                }
+            } catch {
+                return
+            }
+        }
     }
 }

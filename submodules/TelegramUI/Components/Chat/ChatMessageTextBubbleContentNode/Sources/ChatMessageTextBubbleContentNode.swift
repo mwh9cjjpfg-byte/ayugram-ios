@@ -392,8 +392,11 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     rawText = story.text
                     messageEntities = story.entities
                 } else {
+                    let visualTextOverride = AyuConfig.visualMessageEditor ? AyuConfig.visualMessageText(accountPeerId: item.context.account.peerId.toInt64(), peerId: item.message.id.peerId.toInt64(), namespace: item.message.id.namespace, messageId: item.message.id.id) : nil
                     if let updatingMedia = item.attributes.updatingMedia {
                         rawText = updatingMedia.text
+                    } else if let visualTextOverride {
+                        rawText = visualTextOverride
                     } else {
                         rawText = item.message.text
                     }
@@ -417,6 +420,8 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     
                     if let updatingMedia = item.attributes.updatingMedia {
                         messageEntities = updatingMedia.entities?.entities ?? []
+                    } else if visualTextOverride != nil {
+                        messageEntities = nil
                     }
                     
                     let translateToLanguage = item.associatedData.translateToLanguage
@@ -426,7 +431,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                     
                     if let subject = item.associatedData.subject, case .messageOptions = subject {
-                    } else if !item.message.text.isEmpty && incoming {
+                    } else if visualTextOverride == nil && !item.message.text.isEmpty && incoming {
                         if translateToLanguage != nil || isSummarized {
                             isTranslating = true
                         }

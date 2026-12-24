@@ -250,7 +250,11 @@ struct ScrolledToMessageId: Equatable {
     var allowedReplacementDirection: AllowedReplacementDirections
 }
 
-public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {    
+public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {
+    var visualMessagePickerTarget: EngineMessage.Id?
+    var visualMessagePickerIsVideo = false
+    var visualEditorSettingsObserver: NSObjectProtocol?
+
     var validLayout: ContainerViewLayout?
     
     public weak var parentController: ViewController?
@@ -829,6 +833,23 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.moreBarButton.isUserInteractionEnabled = true
         
         super.init(context: context, navigationBarPresentationData: navigationBarPresentationData)
+
+        self.visualEditorSettingsObserver = NotificationCenter.default.addObserver(forName: Notification.Name("AyuVisualMessageEditorChanged"), object: nil, queue: .main, using: { [weak self] _ in
+            guard let self, self.isNodeLoaded else {
+                return
+            }
+            var messageIds = Set<MessageId>()
+            self.chatDisplayNode.historyNode.forEachVisibleMessageItemNode { itemNode in
+                if let item = itemNode.item {
+                    for (message, _) in item.content {
+                        messageIds.insert(message.id)
+                    }
+                }
+            }
+            for messageId in messageIds {
+                self.chatDisplayNode.historyNode.requestMessageUpdate(messageId)
+            }
+        })
         
         self._hasGlassStyle = true
         
@@ -6973,6 +6994,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
 
         self.richTextCheckboxCompletionObserver?.dispose()
+        if let visualEditorSettingsObserver = self.visualEditorSettingsObserver {
+            NotificationCenter.default.removeObserver(visualEditorSettingsObserver)
+        }
         for (_, timer) in self.richTextCheckboxDebounceTimers {
             timer.invalidate()
         }

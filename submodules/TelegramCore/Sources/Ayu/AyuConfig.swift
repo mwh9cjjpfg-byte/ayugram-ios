@@ -6,6 +6,7 @@ public enum AyuConfig {
     private static let defaults = UserDefaults.standard
 
     private enum Key: String {
+        case visualMessageEditor = "ayu.visualMessageEditor"
         case dontSendReadReceipts = "ayu.dontSendReadReceipts"
         case dontSendTyping = "ayu.dontSendTyping"
         case dontSendOnline = "ayu.dontSendOnline"
@@ -29,6 +30,62 @@ public enum AyuConfig {
 
     private static func set(_ key: Key, _ value: Bool) {
         defaults.set(value, forKey: key.rawValue)
+    }
+
+
+    /// Enable local-only visual overrides for message text and attached media.
+    public static var visualMessageEditor: Bool {
+        get { return get(.visualMessageEditor) }
+        set {
+            set(.visualMessageEditor, newValue)
+            NotificationCenter.default.post(name: Notification.Name("AyuVisualMessageEditorChanged"), object: nil)
+        }
+    }
+
+    private static func visualMessageKey(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> String {
+        return "\(accountPeerId):\(peerId):\(namespace):\(messageId)"
+    }
+
+    public static func visualMessageText(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> String? {
+        let values = defaults.dictionary(forKey: "ayu.visualMessageTexts") as? [String: String] ?? [:]
+        return values[visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)]
+    }
+
+    public static func setVisualMessageText(_ text: String?, accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) {
+        let key = visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+        var values = defaults.dictionary(forKey: "ayu.visualMessageTexts") as? [String: String] ?? [:]
+        values[key] = text
+        if text == nil {
+            values.removeValue(forKey: key)
+        }
+        defaults.set(values, forKey: "ayu.visualMessageTexts")
+    }
+
+    public static func visualMediaOverride(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> (fileName: String, mediaType: String)? {
+        let values = defaults.dictionary(forKey: "ayu.visualMessageMedia") as? [String: [String: String]] ?? [:]
+        let key = visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+        guard let value = values[key], let fileName = value["fileName"], let mediaType = value["mediaType"] else {
+            return nil
+        }
+        return (fileName, mediaType)
+    }
+
+    @discardableResult
+    public static func setVisualMediaOverride(fileName: String?, mediaType: String?, accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> String? {
+        let key = visualMessageKey(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId)
+        var values = defaults.dictionary(forKey: "ayu.visualMessageMedia") as? [String: [String: String]] ?? [:]
+        let previous = values[key]?["fileName"]
+        if let fileName, let mediaType {
+            values[key] = ["fileName": fileName, "mediaType": mediaType]
+        } else {
+            values.removeValue(forKey: key)
+        }
+        defaults.set(values, forKey: "ayu.visualMessageMedia")
+        return previous
+    }
+
+    public static func hasVisualMessageOverride(accountPeerId: Int64, peerId: Int64, namespace: Int32, messageId: Int32) -> Bool {
+        return visualMessageText(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId) != nil || visualMediaOverride(accountPeerId: accountPeerId, peerId: peerId, namespace: namespace, messageId: messageId) != nil
     }
 
     /// Do not tell the server that messages were read (no double check mark for the sender).
