@@ -1,11 +1,11 @@
 name: Test runner
 on: workflow_dispatch
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo ok
   mac:
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - run: xcodebuild -version
