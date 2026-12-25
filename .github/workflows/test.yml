@@ -1,0 +1,11 @@
+name: Test runner
+on: workflow_dispatch
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  mac:
+    runs-on: xcode-27
+    steps:
+      - run: xcodebuild -version
