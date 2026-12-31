@@ -183,7 +183,7 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                 var updatedMediaReference: AnyMediaReference?
                 var imageDimensions: CGSize?
                 var isRoundImage = false
-                if let message = message, !message.containsSecretMedia {
+                if let message = message, !message.containsSecretMedia, !(AyuConfig.visualMessageEditor && AyuConfig.visualMediaOverride(accountPeerId: context.account.peerId.toInt64(), peerId: message.id.peerId.toInt64(), namespace: message.id.namespace, messageId: message.id.id) != nil) {
                     for media in message.media {
                         if let image = media as? TelegramMediaImage {
                             updatedMediaReference = .message(message: MessageReference(message), media: image)
@@ -304,6 +304,11 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                 }
                 
                 strongSelf.textNode.attributedText = messageText
+                
+                // AyuGram: the reply field shows the local visual text of its target.
+                if AyuConfig.visualMessageEditor, let message = message, let visualText = AyuConfig.visualMessageText(accountPeerId: context.account.peerId.toInt64(), peerId: message.id.peerId.toInt64(), namespace: message.id.namespace, messageId: message.id.id) {
+                    strongSelf.textNode.attributedText = NSAttributedString(string: visualText.replacingOccurrences(of: "\n", with: " "), font: textFont, textColor: strongSelf.theme.chat.inputPanel.primaryTextColor)
+                }
                 
                 if let quote = strongSelf.quote {
                     let textColor = strongSelf.theme.chat.inputPanel.primaryTextColor

@@ -566,6 +566,16 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
             var leftInset: CGFloat = 11.0
             let spacing: CGFloat = 2.0
             
+            // AyuGram: a reply shows the local visual text of its target.
+            var ayuHidesThumbnail = false
+            if AyuConfig.visualMessageEditor, let target = arguments.message {
+                let accountPeerId = arguments.context.account.peerId.toInt64()
+                if arguments.quote?.isQuote != true, let visualText = AyuConfig.visualMessageText(accountPeerId: accountPeerId, peerId: target.id.peerId.toInt64(), namespace: target.id.namespace, messageId: target.id.id) {
+                    messageText = NSAttributedString(string: visualText.replacingOccurrences(of: "\n", with: " "), font: textFont, textColor: textColor)
+                }
+                ayuHidesThumbnail = AyuConfig.visualMediaOverride(accountPeerId: accountPeerId, peerId: target.id.peerId.toInt64(), namespace: target.id.namespace, messageId: target.id.id) != nil
+            }
+            
             var updatedMediaReference: AnyMediaReference?
             var imageDimensions: CGSize?
             var hasRoundImage = false
@@ -587,7 +597,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                         hasRoundImage = true
                     }
                 }
-            } else if let message = arguments.message, !message.containsSecretMedia {
+            } else if let message = arguments.message, !message.containsSecretMedia, !ayuHidesThumbnail {
                 for media in message.media {
                     if let image = media as? TelegramMediaImage {
                         updatedMediaReference = .message(message: MessageReference(message), media: image)
