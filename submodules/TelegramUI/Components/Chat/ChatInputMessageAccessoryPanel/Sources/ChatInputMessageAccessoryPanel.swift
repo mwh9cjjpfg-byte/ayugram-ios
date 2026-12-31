@@ -573,6 +573,10 @@ public final class ChatInputMessageAccessoryPanel: Component {
                         }
                     }
                 }
+                // AyuGram: never show the original thumbnail for a visually replaced reply target.
+                if case .reply = component.contents, AyuConfig.visualMessageEditor, AyuConfig.visualMediaOverride(accountPeerId: component.context.account.peerId.toInt64(), peerId: message.id.peerId.toInt64(), namespace: message.id.namespace, messageId: message.id.id) != nil {
+                    thumbnailDimensions = nil
+                }
                 if thumbnailDimensions == nil {
                     thumbnailMediaReference = nil
                 }
@@ -734,6 +738,10 @@ public final class ChatInputMessageAccessoryPanel: Component {
                             textString = stringWithAppliedEntities(trimToLineCount(pollOption.text, lineCount: 1), entities: pollOption.entities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: message._asMessage())
                         }
                     }
+                }
+                // AyuGram: the reply field shows the local visual text of its target.
+                if reply.quote == nil, AyuConfig.visualMessageEditor, let message = self.messages.first, let visualText = AyuConfig.visualMessageText(accountPeerId: component.context.account.peerId.toInt64(), peerId: message.id.peerId.toInt64(), namespace: message.id.namespace, messageId: message.id.id) {
+                    textString = NSAttributedString(string: visualText.replacingOccurrences(of: "\n", with: " "), font: Font.regular(14.0), textColor: environment.theme.chat.inputPanel.primaryTextColor)
                 }
                 textString = renderInstantPagePreviewIcons(textString, font: Font.regular(14.0), textColor: environment.theme.chat.inputPanel.primaryTextColor)
             case let .forward(forward):
