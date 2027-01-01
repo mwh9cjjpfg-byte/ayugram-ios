@@ -1,4 +1,5 @@
 import Foundation
+import AyuVisualNFTUI
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -711,6 +712,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         var credibilityIcon: CredibilityIcon = .none
         var verifiedIcon: CredibilityIcon = .none
         var statusIcon: CredibilityIcon = .none
+        // Deliberately do not replace peer.emojiStatus or publish an engine update.
+        let localWornStatus = peer?.id == self.context.account.peerId && !isSecretChat && !isMediaOnly ? AyuVisualNFT.wornStatus(self.context) : nil
         if let peer {
             if peer.id == self.context.account.peerId && !self.isSettings && !self.isMyProfile {
                 credibilityIcon = .none
@@ -733,6 +736,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
+        if let localWornStatus {
+            statusIcon = .emojiStatus(localWornStatus)
+            if case .premium = credibilityIcon { credibilityIcon = .none }
+        }
+
         var isForum = false
         if case let .channel(channel) = peer, channel.isForumOrMonoForum {
             isForum = true
@@ -1116,7 +1124,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                         guard let self else {
                             return
                         }
-                        if let uniqueGiftSlug, !self.isSettings {
+                        if let localWornStatus, case let .starGift(_, _, title, _, _, _, _, _, _) = localWornStatus.content {
+                            self.displayUniqueGiftInfo?(self.titleStatusIconView, "Локальный NFT: \(title)")
+                        } else if let uniqueGiftSlug, !self.isSettings {
                             self.openUniqueGift?(self.titleStatusIconView, uniqueGiftSlug)
                         } else {
                             self.displayPremiumIntro?(self.titleStatusIconView, currentEmojiStatus, self.emojiStatusFileAndPackTitle.get(), false)
@@ -1168,7 +1178,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                         guard let self else {
                             return
                         }
-                        if let uniqueGiftSlug, !self.isSettings {
+                        if let localWornStatus, case let .starGift(_, _, title, _, _, _, _, _, _) = localWornStatus.content {
+                            self.displayUniqueGiftInfo?(self.titleExpandedStatusIconView, "Локальный NFT: \(title)")
+                        } else if let uniqueGiftSlug, !self.isSettings {
                             self.openUniqueGift?(self.titleExpandedStatusIconView, uniqueGiftSlug)
                         } else {
                             self.displayPremiumIntro?(self.titleExpandedStatusIconView, currentEmojiStatus, self.emojiStatusFileAndPackTitle.get(), true)

@@ -8,6 +8,7 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 import PromptUI
+import AyuVisualNFTUI
 
 private enum AyuSettingsToggle {
     case readReceipts
@@ -29,6 +30,9 @@ private enum AyuSettingsToggle {
     case keepChannels
     case keepBots
     case visualMessageEditor
+    case visualNFT
+    case visualStars
+    case visualGram
 }
 
 private enum AyuSettingsInput {
@@ -42,6 +46,7 @@ private enum AyuSettingsInput {
 
 private enum AyuSettingsAction {
     case ticTacToe
+    case visualCollection
 }
 
 private struct AyuSettingsSnapshot: Equatable {
@@ -53,7 +58,8 @@ private struct AyuSettingsSnapshot: Equatable {
     var maskedPhone: String
     var keepExcluded: String
     
-    static func current() -> AyuSettingsSnapshot {
+    static func current(context: AccountContext) -> AyuSettingsSnapshot {
+        let nft = AyuVisualNFT.preferences(context)
         return AyuSettingsSnapshot(
             values: [
                 AyuConfig.dontSendReadReceipts,
@@ -74,7 +80,10 @@ private struct AyuSettingsSnapshot: Equatable {
                 AyuConfig.keepInGroups,
                 AyuConfig.keepInChannels,
                 AyuConfig.keepInBots,
-                AyuConfig.visualMessageEditor
+                AyuConfig.visualMessageEditor,
+                nft.enabled,
+                nft.stars,
+                nft.gram
             ],
             deletedMark: AyuConfig.deletedMark,
             editedMark: AyuConfig.editedMark ?? "",
@@ -227,14 +236,29 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.header(80, 7, "ИГРЫ"))
     entries.append(.action(81, 7, "Крестики-нолики", .ticTacToe))
     
+    entries.append(.header(90, 8, "ЛОКАЛЬНАЯ СИМУЛЯЦИЯ"))
+    entries.append(.toggle(91, 8, "Визуальные NFT", .visualNFT, v[19]))
+    entries.append(.toggle(92, 8, "Визуальные Stars", .visualStars, v[20]))
+    entries.append(.toggle(93, 8, "Визуальные GRAM", .visualGram, v[21]))
+    if v[19] {
+        entries.append(.action(94, 8, "Моя локальная коллекция", .visualCollection))
+    }
+    entries.append(.footer(95, 8, "Коллекция и виртуальные балансы хранятся на этом устройстве. Переключатели ничего не удаляют. Telegram не получает подарков, переводов или платежей."))
     return entries
 }
 
 public func ayuSettingsController(context: AccountContext) -> ViewController {
-    let statePromise = ValuePromise(AyuSettingsSnapshot.current(), ignoreRepeated: true)
+    let statePromise = ValuePromise(AyuSettingsSnapshot.current(context: context), ignoreRepeated: true)
     var presentControllerImpl: ((ViewController) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
     
+    func setVisualSetting(_ setting: AyuVisualNFT.Setting, _ value: Bool) {
+        do {
+            try AyuVisualNFT.set(setting, enabled: value, context: context)
+        } catch {
+            presentControllerImpl?(textAlertController(context: context, title: "Визуальные NFT", text: "Не удалось сохранить настройку. Локальные данные не были перезаписаны.", actions: [TextAlertAction(type: .defaultAction, title: "OK", action: {})]))
+        }
+    }
     let arguments = AyuSettingsArguments(
         toggle: { toggle, value in
             switch toggle {
@@ -256,6 +280,7 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 AyuConfig.disableAds = value
             case .localPremium:
                 AyuConfig.localPremium = value
+                NotificationCenter.default.post(name: AyuVisualNFT.didChange, object: nil)
             case .keepMedia:
                 AyuConfig.keepSelfDestructingMedia = value
             case .allowShots:
@@ -276,12 +301,18 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 AyuConfig.keepInBots = value
             case .visualMessageEditor:
                 AyuConfig.visualMessageEditor = value
+            case .visualNFT:
+                setVisualSetting(.enabled, value)
+            case .visualStars:
+                setVisualSetting(.stars, value)
+            case .visualGram:
+                setVisualSetting(.gram, value)
             }
-            statePromise.set(AyuSettingsSnapshot.current())
+            statePromise.set(AyuSettingsSnapshot.current(context: context))
         },
         setGhostMode: { value in
             AyuConfig.setGhostMode(value)
-            statePromise.set(AyuSettingsSnapshot.current())
+            statePromise.set(AyuSettingsSnapshot.current(context: context))
         },
         edit: { input in
             let title: String
@@ -326,13 +357,16 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 case .keepExcluded:
                     AyuConfig.keepExcludedChats = trimmed
                 }
-                statePromise.set(AyuSettingsSnapshot.current())
+                statePromise.set(AyuSettingsSnapshot.current(context: context))
             }))
         },
         perform: { action in
             switch action {
             case .ticTacToe:
                 pushControllerImpl?(AyuTicTacToeController(context: context))
+            case .visualCollection:
+                guard AyuVisualNFT.preferences(context).enabled else { return }
+                pushControllerImpl?(AyuVisualNFT.profile(context: context, peer: context.account.peerId, name: "Я"))
             }
         }
     )

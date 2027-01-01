@@ -1,4 +1,5 @@
 import Foundation
+import AyuVisualNFTUI
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -2523,7 +2524,17 @@ private final class GiftViewSheetContent: CombinedComponent {
                 }
                 var items: [ContextMenuItem] = []
                 let strings = presentationData.strings
-                
+                if AyuVisualNFT.preferences(self.context).enabled, case let .uniqueGift(_, recipient) = self.subject {
+                    let context = self.context
+                    let title = (gift.resellAmounts ?? []).isEmpty ? "Открыть визуальную копию" : "Купить визуально — без платежа Telegram"
+                    items.append(.action(ContextMenuActionItem(text: title, icon: { _ in nil }, action: { [weak controller] c, _ in
+                        c?.dismiss(completion: { [weak controller] in
+                            guard AyuVisualNFT.preferences(context).enabled else { return }
+                            controller?.push(AyuVisualNFT.marketItem(context: context, gift: gift, recipient: recipient))
+                        })
+                    })))
+                }
+
                 if let reference = arguments.reference, case .unique = arguments.gift, let togglePinnedToTop = controller.togglePinnedToTop, let pinnedToTop = arguments.pinnedToTop {
                     items.append(.action(ContextMenuActionItem(text: pinnedToTop ? strings.PeerInfo_Gifts_Context_Unpin : strings.PeerInfo_Gifts_Context_Pin , icon: { theme in generateTintedImage(image: UIImage(bundleImageName: pinnedToTop ? "Chat/Context Menu/Unpin" : "Chat/Context Menu/Pin"), color: theme.contextMenu.primaryColor) }, action: { [weak self, weak controller] c, f in
                         c?.dismiss(completion: { [weak self, weak controller] in

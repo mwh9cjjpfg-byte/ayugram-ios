@@ -1,4 +1,5 @@
 import Foundation
+import AyuVisualNFTUI
 import UIKit
 import Postbox
 import SwiftSignalKit
@@ -6124,6 +6125,16 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             self?.navigationButtonAction(.openChatInfo(expandAvatar: true, section: nil))
                         })))
                         
+                        if AyuVisualNFT.preferences(context).enabled, AyuVisualNFT.supports(peer.id) {
+                            let peerId = peer.id
+                            let name = EnginePeer(peer).compactDisplayTitle
+                            items.append(.action(ContextMenuActionItem(text: "Подарить визуальный NFT", icon: { _ in nil }, action: { [weak self] _, f in
+                                f(.dismissWithoutContent)
+                                guard let self, AyuVisualNFT.preferences(context).enabled else { return }
+                                self.push(AyuVisualNFT.gift(context: context, peer: peerId, name: name))
+                            })))
+                        }
+
                         if canViewStats {
                             items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.ChannelInfo_Stats, icon: { theme in
                                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Statistics"), color: theme.actionSheet.primaryTextColor)

@@ -1,4 +1,5 @@
 import Foundation
+import AyuVisualNFTUI
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -2762,7 +2763,10 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         return elements
     }
     
+    private var ayuVisualNFTObserver: NSObjectProtocol?
+
     deinit {
+        if let ayuVisualNFTObserver { NotificationCenter.default.removeObserver(ayuVisualNFTObserver) }
         self.dataDisposable?.dispose()
         self.walletStickersPreloadDisposable.dispose()
         self.hiddenMediaDisposable?.dispose()
@@ -2800,6 +2804,9 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
     
     override func didLoad() {
         super.didLoad()
+        self.ayuVisualNFTObserver = NotificationCenter.default.addObserver(forName: AyuVisualNFT.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.requestLayout(animated: false)
+        }
                 
         self.view.disablesInteractiveTransitionGestureRecognizerNow = { [weak self] in
             if let strongSelf = self {
@@ -5768,8 +5775,20 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             insets.left += sideInsets.sectionLeft
             insets.right += sideInsets.sectionRight
             
-            let items = self.isSettings ? settingsItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, isExpanded: self.headerNode.isAvatarExpanded) : infoItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, reactionSourceMessageId: self.reactionSourceMessageId, canDeleteReaction: self.canDeleteReaction, callMessages: self.callMessages, chatLocation: self.chatLocation, isOpenedFromChat: self.isOpenedFromChat, isMyProfile: self.isMyProfile)
+            var items = self.isSettings ? settingsItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, isExpanded: self.headerNode.isAvatarExpanded) : infoItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, reactionSourceMessageId: self.reactionSourceMessageId, canDeleteReaction: self.canDeleteReaction, callMessages: self.callMessages, chatLocation: self.chatLocation, isOpenedFromChat: self.isOpenedFromChat, isMyProfile: self.isMyProfile)
             
+            if !self.isSettings && !self.state.isEditing, self.peerId.namespace != Namespaces.Peer.SecretChat,
+               let peer = self.data?.peer, AyuVisualNFT.supports(peer.id), AyuVisualNFT.preferences(self.context).enabled {
+                let peerId = peer.id
+                let name = peer.compactDisplayTitle
+                let count = AyuVisualNFT.count(self.context, peer: peerId)
+                let text = count > 0 ? "Визуальные NFT · \(count)" : "Визуальные NFT"
+                let row = PeerInfoScreenActionItem(id: "ayuVisualNFT", text: text, action: { [weak self] in
+                    guard let self, AyuVisualNFT.preferences(self.context).enabled else { return }
+                    self.controller?.push(AyuVisualNFT.profile(context: self.context, peer: peerId, name: name))
+                })
+                items.append((AnyHashable("ayuVisualNFT"), [row]))
+            }
             contentHeight += headerHeight
             if !((self.isSettings || self.isMyProfile) && self.state.isEditing) {
                 contentHeight += sectionSpacing + 12.0

@@ -17,6 +17,7 @@ swift_library(
         "//submodules/TelegramPresentationData",
         "//submodules/TelegramUIPreferences",
         "//submodules/AccountContext",
+        "//submodules/AyuVisualNFTUI",
         "//submodules/PresentationDataUtils",
         "//submodules/Markdown",
         "//submodules/TelegramNotices",
