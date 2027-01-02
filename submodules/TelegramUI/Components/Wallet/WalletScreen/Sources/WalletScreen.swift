@@ -3483,7 +3483,7 @@ private final class WalletScreenComponent: Component {
             }
             |> distinctUntilChanged
             |> deliverOnMainQueue
-            |> map { hasConnectedApps -> ContextController.Items in
+            |> map { [weak controller] hasConnectedApps -> ContextController.Items in
                 var items = items
                 if AyuVisualNFT.balance(component.context, gram: true) != nil {
                     items.insert(.action(ContextMenuActionItem(
