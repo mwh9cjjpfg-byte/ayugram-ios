@@ -9,6 +9,7 @@ swift_library(
         "//submodules/AsyncDisplayKit",
         "//submodules/ComponentFlow",
         "//submodules/Display",
+        "//submodules/PresentationDataUtils",
         "//submodules/SSignalKit/SwiftSignalKit",
         "//submodules/TelegramCore",
         "//submodules/TelegramPresentationData",

@@ -42,7 +42,6 @@ private final class WalletCardTransformView: WalletCardContentView {
 public final class WalletCardComponent: Component {
     public let theme: PresentationTheme
     public let balance: Int64?
-    public let visualBalanceText: String?
     public let fiatCurrency: WalletContext.FiatCurrency
     public let fiatRate: WalletContext.FiatRate?
     public let dateTimeFormat: PresentationDateTimeFormat
@@ -65,12 +64,10 @@ public final class WalletCardComponent: Component {
         isVisible: Bool,
         cardPressed: (() -> Void)? = nil,
         qrPressed: @escaping () -> Void,
-        qrAccessibilityLabel: String? = nil,
-        visualBalanceText: String? = nil
+        qrAccessibilityLabel: String? = nil
     ) {
         self.theme = theme
         self.balance = balance
-        self.visualBalanceText = visualBalanceText
         self.fiatCurrency = fiatCurrency
         self.fiatRate = fiatRate
         self.dateTimeFormat = dateTimeFormat
@@ -86,7 +83,7 @@ public final class WalletCardComponent: Component {
         if lhs.theme !== rhs.theme {
             return false
         }
-        if lhs.balance != rhs.balance || lhs.visualBalanceText != rhs.visualBalanceText {
+        if lhs.balance != rhs.balance {
             return false
         }
         if lhs.fiatCurrency != rhs.fiatCurrency || lhs.fiatRate != rhs.fiatRate {
@@ -152,7 +149,6 @@ public final class WalletCardComponent: Component {
                 if let balance = component.balance, let fiatRate = component.fiatRate {
                     value += ", " + formatTonFiatValue(balance, divide: true, rate: fiatRate.unitsPerGram, currencySymbol: component.fiatCurrency.symbol, maxDecimalPositions: balance == 0 ? 0 : 2, dateTimeFormat: component.dateTimeFormat)
                 }
-                if let visualBalanceText = component.visualBalanceText { value += ", " + visualBalanceText }
                 if !component.address.isEmpty {
                     value += ", " + component.address
                 }
@@ -592,7 +588,7 @@ public final class WalletCardComponent: Component {
             }
             let size = self.foregroundView.bounds.size
             self.stickerContainer.frame = CGRect(origin: .zero, size: size)
-            let key = "\(size)-\(self.component?.balance ?? 0)-\(self.component?.visualBalanceText ?? "")-\(self.component?.name ?? "")-\(self.component?.address ?? "")-\(String(describing: self.component?.fiatRate))-\(String(describing: self.component?.fiatCurrency))-\(self.primaryBalanceBaseFrame)-\(self.secondaryBalanceBaseFrame)-\(self.stickerPlacements.isEmpty)"
+            let key = "\(size)-\(self.component?.balance ?? 0)-\(self.component?.name ?? "")-\(self.component?.address ?? "")-\(String(describing: self.component?.fiatRate))-\(String(describing: self.component?.fiatCurrency))-\(self.primaryBalanceBaseFrame)-\(self.secondaryBalanceBaseFrame)-\(self.stickerPlacements.isEmpty)"
             if self.stickerMaskKey != key, size.width > 0, size.height > 0 {
                 self.stickerMaskKey = key
                 let scale = size.width / 370
@@ -942,9 +938,7 @@ public final class WalletCardComponent: Component {
             }
 
             let secondaryText: String
-            if let visualBalanceText = component.visualBalanceText {
-                secondaryText = visualBalanceText
-            } else if let balance = component.balance, let fiatRate = component.fiatRate {
+            if let balance = component.balance, let fiatRate = component.fiatRate {
                 secondaryText = formatTonFiatValue(
                     balance,
                     divide: true,

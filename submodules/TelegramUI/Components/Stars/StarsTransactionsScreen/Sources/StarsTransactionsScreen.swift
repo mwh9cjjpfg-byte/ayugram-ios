@@ -605,7 +605,7 @@ final class StarsTransactionsScreenComponent: Component {
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: visualStars != nil ? "Визуальный баланс" : environment.strings.Stars_Intro_Balance,
+                        string: environment.strings.Stars_Intro_Balance,
                         font: Font.regular(14.0),
                         textColor: environment.theme.actionSheet.primaryTextColor
                     )),
@@ -619,7 +619,7 @@ final class StarsTransactionsScreenComponent: Component {
             if component.starsContext.ton {
                 formattedBalance = formatTonAmountText(self.starsState?.balance.value ?? 0, dateTimeFormat: environment.dateTimeFormat)
             } else {
-                formattedBalance = formatStarsAmountText(visualStars.map { StarsAmount(value: $0, nanos: 0) } ?? self.starsState?.balance ?? StarsAmount.zero, dateTimeFormat: environment.dateTimeFormat)
+                formattedBalance = formatStarsAmountText(self.starsState?.balance ?? StarsAmount.zero, dateTimeFormat: environment.dateTimeFormat)
             }
             let smallLabelFont = Font.regular(11.0)
             let labelFont = Font.semibold(14.0)
@@ -786,7 +786,7 @@ final class StarsTransactionsScreenComponent: Component {
                             theme: environment.theme,
                             strings: environment.strings,
                             dateTimeFormat: environment.dateTimeFormat,
-                            count: visualStars.map { StarsAmount(value: $0, nanos: 0) } ?? self.starsState?.balance ?? StarsAmount.zero,
+                            count: self.starsState?.balance ?? StarsAmount.zero,
                             currency: component.starsContext.ton ? .ton : .stars,
                             rate: component.starsContext.ton ? self.revenueState?.usdRate : nil,
                             actionTitle: component.starsContext.ton ? environment.strings.Ton_Withdraw : (withdrawAvailable ? environment.strings.Stars_Intro_BuyShort : environment.strings.Stars_Intro_Buy),

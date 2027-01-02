@@ -3082,6 +3082,10 @@ private final class ProfileGiftsContextImpl {
     }
 }
 
+private final class AyuProfileGiftsStateBox {
+    var value: ProfileGiftsContext.State?
+}
+
 public final class ProfileGiftsContext {
     public struct Filters: OptionSet {
         public var rawValue: Int32
@@ -3442,19 +3446,35 @@ public final class ProfileGiftsContext {
     private let impl: QueueLocalObject<ProfileGiftsContextImpl>
     
     public var state: Signal<ProfileGiftsContext.State, NoError> {
+        let accountId = self.accountId
+        let peerId = self.peerId
+        let collectionId = self.collectionId
         return Signal { subscriber in
             let disposable = MetaDisposable()
+            let latest = AyuProfileGiftsStateBox()
             
             self.impl.with { impl in
                 disposable.set(impl.state.start(next: { value in
-                    subscriber.putNext(value)
+                    latest.value = value
+                    subscriber.putNext(collectionId == nil ? AyuVisualWallet.mergeGifts(value, accountId: accountId, peerId: peerId) : value)
                 }))
             }
             
-            return disposable
+            let observer = NotificationCenter.default.addObserver(forName: AyuVisualWallet.didChange, object: nil, queue: .main) { _ in
+                guard collectionId == nil, let value = latest.value else {
+                    return
+                }
+                subscriber.putNext(AyuVisualWallet.mergeGifts(value, accountId: accountId, peerId: peerId))
+            }
+            
+            return ActionDisposable {
+                NotificationCenter.default.removeObserver(observer)
+                disposable.dispose()
+            }
         }
     }
     
+    public let accountId: Int64
     public let peerId: EnginePeer.Id
     public let collectionId: Int32?
     
@@ -3466,6 +3486,7 @@ public final class ProfileGiftsContext {
         filter: ProfileGiftsContext.Filters = .All,
         limit: Int32 = 36
     ) {
+        self.accountId = account.peerId.toInt64()
         self.peerId = peerId
         self.collectionId = collectionId
         

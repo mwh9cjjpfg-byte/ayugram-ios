@@ -1382,10 +1382,6 @@ final class GiftStoreScreenComponent: Component {
             guard let component = self.component, let starsContext = component.context.starsContext, let controller = self.environment?.controller() else {
                 return
             }
-            if AyuVisualNFT.preferences(component.context).enabled {
-                AyuVisualNFT.presentBalances(context: component.context, from: controller)
-                return
-            }
             let tonBalance = self.gramsBalance ?? 0
             if tonBalance == 0 {
                 let starsController = component.context.sharedContext.makeStarsTransactionsScreen(context: component.context, starsContext: starsContext)
@@ -1618,7 +1614,7 @@ final class GiftStoreScreenComponent: Component {
                 transition.setFrame(view: subtitleView, frame: subtitleFrame)
             }
             
-            if let gramsBalance = AyuVisualNFT.preferences(component.context).enabled ? AyuVisualNFT.balance(component.context, gram: true) : self.gramsBalance, gramsBalance == 0, offeredResaleCurrencyFilter(context: component.context, forCrafting: component.resaleGiftsContext.forCrafting, peerId: component.peerId).contains(.stars) {
+            if let gramsBalance = self.gramsBalance, gramsBalance == 0, offeredResaleCurrencyFilter(context: component.context, forCrafting: component.resaleGiftsContext.forCrafting, peerId: component.peerId).contains(.stars) {
                 let starsFilterSize = self.starsFilter.update(
                     transition: transition,
                     component: AnyComponent(

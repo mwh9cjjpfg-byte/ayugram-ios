@@ -784,6 +784,10 @@ private extension StarsContext.State.Subscription {
     }
 }
 
+private final class AyuStarsStateBox {
+    var value: StarsContext.State?
+}
+
 public final class StarsContext {
     public struct State: Equatable {
         public struct Transaction: Equatable {
@@ -1103,14 +1107,27 @@ public final class StarsContext {
     private let impl: QueueLocalObject<StarsContextImpl>
     
     public var state: Signal<StarsContext.State?, NoError> {
+        let ton = self.ton
+        let accountId = self.peerId.toInt64()
         return Signal { subscriber in
             let disposable = MetaDisposable()
+            let latest = AyuStarsStateBox()
             self.impl.with { impl in
                 disposable.set(impl.state.start(next: { value in
-                    subscriber.putNext(value)
+                    latest.value = value
+                    subscriber.putNext(AyuVisualWallet.apply(value, accountId: accountId, ton: ton))
                 }))
             }
-            return disposable
+            let observer = NotificationCenter.default.addObserver(forName: AyuVisualWallet.didChange, object: nil, queue: .main) { _ in
+                guard let value = latest.value else {
+                    return
+                }
+                subscriber.putNext(AyuVisualWallet.apply(value, accountId: accountId, ton: ton))
+            }
+            return ActionDisposable {
+                NotificationCenter.default.removeObserver(observer)
+                disposable.dispose()
+            }
         }
     }
     
@@ -1126,10 +1143,12 @@ public final class StarsContext {
     
     public var currentState: StarsContext.State? {
         var state: StarsContext.State?
+        var accountId: Int64 = 0
         self.impl.syncWith { impl in
             state = impl._state
+            accountId = impl.peerId.toInt64()
         }
-        return state
+        return AyuVisualWallet.apply(state, accountId: accountId, ton: self.ton)
     }
     
     public func add(balance: StarsAmount, addTransaction: Bool = true) {
@@ -1589,6 +1608,10 @@ public final class StarsSubscriptionsContext {
 
 
 func _internal_sendStarsPaymentForm(account: Account, formId: Int64, source: BotPaymentInvoiceSource) -> Signal<SendBotPaymentResult, SendBotPaymentFormError> {
+    if source.ayuIsGiftPayment && AyuVisualWallet.isActive(accountId: account.peerId.toInt64()) {
+        // The visual simulation is on: a real gift payment must never leave the device.
+        return .fail(.generic)
+    }
     return account.postbox.transaction { transaction -> Api.InputInvoice? in
         return _internal_parseInputInvoice(transaction: transaction, source: source)
     }

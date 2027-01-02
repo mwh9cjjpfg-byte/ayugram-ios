@@ -5777,21 +5777,6 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             
             var items = self.isSettings ? settingsItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, isExpanded: self.headerNode.isAvatarExpanded) : infoItems(data: self.data, context: self.context, presentationData: self.presentationData, interaction: self.interaction, reactionSourceMessageId: self.reactionSourceMessageId, canDeleteReaction: self.canDeleteReaction, callMessages: self.callMessages, chatLocation: self.chatLocation, isOpenedFromChat: self.isOpenedFromChat, isMyProfile: self.isMyProfile)
             
-            if !self.isSettings && !self.state.isEditing, self.peerId.namespace != Namespaces.Peer.SecretChat,
-               let peer = self.data?.peer, AyuVisualNFT.supports(peer.id), AyuVisualNFT.preferences(self.context).enabled {
-                let peerId = peer.id
-                let gifts = AyuVisualNFT.profileGifts(self.context, peer: peerId)
-                if !gifts.isEmpty {
-                    var giftItems: [PeerInfoScreenItem] = [PeerInfoScreenActionItem(id: "ayuVisualNFTHeader", text: "Подарки · локальная симуляция", action: nil)]
-                    for row in stride(from: 0, to: gifts.count, by: 3) {
-                        giftItems.append(AyuVisualGiftProfileRow(id: row, gifts: Array(gifts[row..<min(row + 3, gifts.count)]), open: { [weak self] id in
-                            guard let self, AyuVisualNFT.preferences(self.context).enabled else { return }
-                            self.controller?.push(AyuVisualNFT.openProfileGift(self.context, id: id))
-                        }))
-                    }
-                    items.append((AnyHashable("ayuVisualNFT"), giftItems))
-                }
-            }
             contentHeight += headerHeight
             if !((self.isSettings || self.isMyProfile) && self.state.isEditing) {
                 contentHeight += sectionSpacing + 12.0

@@ -695,7 +695,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
         let currentWalletBalance: Int64?
         if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
-            currentWalletBalance = balance
+            currentWalletBalance = peer?.id == self.context.account.peerId ? (AyuVisualWallet.balance(accountId: self.context.account.peerId.toInt64(), ton: true) ?? balance) : balance
         } else {
             currentWalletBalance = nil
         }

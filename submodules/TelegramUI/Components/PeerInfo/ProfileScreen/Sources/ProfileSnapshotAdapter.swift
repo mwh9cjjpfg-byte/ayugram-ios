@@ -234,7 +234,11 @@ extension ProfileSnapshot {
         }
         self.hasVerification = cachedUserData?.verification != nil
         self.isHiddenStatus = data.status?.isHiddenStatus ?? false
-        self.walletBalanceNano = cachedUserData?.walletCard?.balance
+        if user.id == context.account.peerId, cachedUserData?.walletCard?.balance != nil, let visual = AyuVisualWallet.balance(accountId: context.account.peerId.toInt64(), ton: true) {
+            self.walletBalanceNano = visual
+        } else {
+            self.walletBalanceNano = cachedUserData?.walletCard?.balance
+        }
         self.isSuspiciousPeer = cachedUserData?.isSuspiciousPeer ?? false
         self.hasHiddenCommunityPrefix = hasHiddenCommunityPrefix
         self.emojiStatusFileId = badges.emojiStatusFileId

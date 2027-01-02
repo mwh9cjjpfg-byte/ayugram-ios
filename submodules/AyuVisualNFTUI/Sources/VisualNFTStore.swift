@@ -65,6 +65,7 @@ struct VisualNFTItem<Art: Codable>: Codable {
     var listing: VisualNFTPrice?
     var giftedBy: Int64?
     var saleDeadline: Date? = nil
+    var acquiredAt: Date? = nil
 }
 
 struct VisualNFTEvent<Art: Codable>: Codable {
@@ -176,7 +177,8 @@ struct VisualNFTLedger<Art: Codable>: Codable {
             guard balance >= price.units else { throw VisualNFTError.insufficientFunds }
             wallets[buyer, default: [:]][price.currency] = balance - price.units
         }
-        let item = VisualNFTItem(sourceKey: key, art: art, owner: recipient, giftedBy: gift ? buyer : nil)
+        var item = VisualNFTItem(sourceKey: key, art: art, owner: recipient, giftedBy: gift ? buyer : nil)
+        item.acquiredAt = Date()
         items.insert(item, at: 0)
         if buyer != recipient || gift { record(.gift, peer: recipient, art: art, price: price) }
         else if price != nil { record(.purchase, peer: buyer, art: art, price: price) }

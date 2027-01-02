@@ -1971,9 +1971,10 @@ private final class WalletScreenComponent: Component {
         }
 
         private var displayBalance: Int64? {
-            guard let balance = self.walletState?.balance.currentValue else {
+            guard let realBalance = self.walletState?.balance.currentValue else {
                 return nil
             }
+            let balance = AyuVisualWallet.balance(accountId: self.component?.context.account.peerId.toInt64() ?? 0, ton: true) ?? realBalance
             return balance.magnitude < 1_000_000 ? 0 : balance
         }
 
@@ -3976,10 +3977,7 @@ private final class WalletScreenComponent: Component {
                     qrPressed: { [weak self] in
                         self?.openReceive()
                     },
-                    qrAccessibilityLabel: environment.strings.Wallet_Receive_ShowQR,
-                    visualBalanceText: AyuVisualNFT.balance(component.context, gram: true).map {
-                        "Визуально: \(formatTonAmountText($0, dateTimeFormat: environment.dateTimeFormat, maxDecimalPositions: nil)) GRAM"
-                    }
+                    qrAccessibilityLabel: environment.strings.Wallet_Receive_ShowQR
                 )),
                 environment: {},
                 containerSize: CGSize(width: cardWidth, height: availableSize.height)

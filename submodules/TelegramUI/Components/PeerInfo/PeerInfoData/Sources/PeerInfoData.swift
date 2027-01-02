@@ -1580,13 +1580,14 @@ public func peerInfoScreenData(
             
             let walletBalance: Signal<Int64?, NoError>
             if isMyProfile, peerId == context.account.peerId, let walletContext = context.walletContext {
-                walletBalance = walletContext.state
-                |> map { state -> Int64? in
+                let ayuAccountId = context.account.peerId.toInt64()
+                walletBalance = combineLatest(queue: Queue.mainQueue(), walletContext.state, AyuVisualWallet.changes)
+                |> map { state, _ -> Int64? in
                     guard case .wallet = state.phase,
                           WalletConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 }).isAvailable else {
                         return nil
                     }
-                    return state.balance.currentValue
+                    return AyuVisualWallet.balance(accountId: ayuAccountId, ton: true) ?? state.balance.currentValue
                 }
                 |> distinctUntilChanged
             } else {

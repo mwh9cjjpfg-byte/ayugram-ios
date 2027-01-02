@@ -145,6 +145,15 @@ public func unlistStarGiftOnchainWithSigningAccess(context: AccountContext, gift
 /// The user's Grams as the gift screens show them: the built-in wallet's balance plus the Gram earnings available to
 /// withdraw, in nanotons. The earnings are requested on subscription, not when the signal is made.
 public func giftGramsBalance(context: AccountContext) -> Signal<Int64, NoError> {
+    let accountId = context.account.peerId.toInt64()
+    return combineLatest(queue: Queue.mainQueue(), realGiftGramsBalance(context: context), AyuVisualWallet.changes)
+    |> map { real, _ -> Int64 in
+        return AyuVisualWallet.balance(accountId: accountId, ton: true) ?? real
+    }
+    |> distinctUntilChanged
+}
+
+private func realGiftGramsBalance(context: AccountContext) -> Signal<Int64, NoError> {
     return deferred {
         let earningsContext = context.engine.payments.peerStarsRevenueContext(peerId: context.account.peerId, ton: true)
         let earnings: Signal<Int64, NoError> = earningsContext.state

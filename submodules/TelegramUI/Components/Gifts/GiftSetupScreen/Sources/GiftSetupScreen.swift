@@ -1957,7 +1957,7 @@ private final class GiftSetupScreenComponent: Component {
                 }
                 let amountString = presentationStringsFormattedNumber(Int32(finalPrice), presentationData.dateTimeFormat.groupingSeparator)
                 let buttonTitle = isSelfGift ? environment.strings.Gift_Send_Buy : environment.strings.Gift_Send_Send
-                buttonString = "\(visualMode ? "Визуальный подарок" : buttonTitle)  # \(amountString)"
+                buttonString = "\(buttonTitle)  # \(amountString)"
                 if let availability = starGift.availability, availability.remains == 0 {
                     buttonIsEnabled = false
                 }

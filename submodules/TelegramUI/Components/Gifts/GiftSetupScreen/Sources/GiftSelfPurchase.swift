@@ -9,6 +9,7 @@ import AccountContext
 import PresentationDataUtils
 import BotPaymentsUI
 import UndoUI
+import AyuVisualNFTUI
 
 /// Buys a star gift for the current account without the setup screen: a gift to oneself carries no message, so there
 /// is nothing to set up. The name is hidden, as the setup screen defaulted to for a self gift, and an upgrade is
@@ -24,6 +25,10 @@ public func buyStarGiftForSelf(
     completion: (() -> Void)? = nil
 ) {
     let peerId = context.account.peerId
+
+    if AyuVisualNFT.buyRegularIfEnabled(context: context, gift: gift, recipient: peerId, price: gift.price, from: controller, completion: completion) {
+        return
+    }
 
     if gift.flags.contains(.isAuction) {
         guard let giftAuctionsManager = context.giftAuctionsManager else {

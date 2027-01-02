@@ -9,6 +9,7 @@ import TelegramStringFormatting
 import AccountContext
 import ComponentFlow
 import GiftAnimationComponent
+import PresentationDataUtils
 
 private typealias Attribute = StarGift.UniqueGift.Attribute
 private typealias Ledger = VisualNFTLedger<NFTArtwork>
@@ -22,6 +23,8 @@ private struct NFTArtwork: Codable {
     let total: Int32?
     let attributes: [Attribute]
     var regularFile: TelegramMediaFile? = nil
+    /// The catalog entry itself, so the gift can be shown in a profile the way Telegram shows it.
+    var fullGift: StarGift? = nil
 
     init(title: String, number: Int32? = nil, total: Int32? = nil, attributes: [Attribute]) {
         self.title = title
@@ -32,11 +35,13 @@ private struct NFTArtwork: Codable {
 
     init(_ gift: StarGift.UniqueGift) {
         self.init(title: gift.title, number: gift.number, total: gift.availability.total, attributes: gift.attributes)
+        self.fullGift = .unique(gift)
     }
 
     init(_ gift: StarGift.Gift) {
         self.init(title: gift.title ?? "Подарок Telegram", attributes: [])
         self.regularFile = gift.file
+        self.fullGift = .generic(gift)
     }
 
     var displayName: String {
@@ -83,15 +88,72 @@ public enum AyuVisualNFT {
     }()
 
     fileprivate static func read(_ account: Int64) throws -> Ledger {
-        if Thread.isMainThread, activeAccounts.insert(account).inserted { _ = saleTimer }
+        if Thread.isMainThread, activeAccounts.insert(account).inserted {
+            _ = saleTimer
+            mirror(account)
+            installGiftProvider()
+        }
         guard let store else { throw CocoaError(.fileNoSuchFile) }
         return try store.read(account)
+    }
+
+    private static func installGiftProvider() {
+        guard AyuVisualWallet.giftProvider == nil else { return }
+        AyuVisualWallet.giftProvider = { accountId, peerId in
+            guard supports(peerId), let store, let ledger = try? store.read(accountId) else { return [] }
+            return ledger.collection(of: peerId.toInt64()).compactMap { item -> ProfileGiftsContext.State.StarGift? in
+                guard let gift = item.art.fullGift else { return nil }
+                let reference: StarGiftReference?
+                if case let .unique(unique) = gift {
+                    reference = .slug(slug: unique.slug)
+                } else {
+                    reference = nil
+                }
+                return ProfileGiftsContext.State.StarGift(
+                    gift: gift,
+                    reference: reference,
+                    fromPeer: nil,
+                    date: Int32(clamping: Int((item.acquiredAt ?? Date(timeIntervalSince1970: 0)).timeIntervalSince1970)),
+                    text: nil,
+                    entities: nil,
+                    nameHidden: false,
+                    savedToProfile: true,
+                    pinnedToTop: false,
+                    convertStars: nil,
+                    canUpgrade: false,
+                    canExportDate: nil,
+                    upgradeStars: nil,
+                    transferStars: nil,
+                    canTransferDate: nil,
+                    canResaleDate: nil,
+                    collectionIds: nil,
+                    prepaidUpgradeHash: nil,
+                    upgradeSeparate: false,
+                    dropOriginalDetailsStars: nil,
+                    number: nil,
+                    isRefunded: false,
+                    canCraftAt: nil
+                )
+            }
+        }
+    }
+
+    /// Copies the numbers the core needs (balances shown by `StarsContext`, the real-payment guard) out of the ledger.
+    private static func mirror(_ account: Int64) {
+        guard let store, let ledger = try? store.read(account) else { return }
+        AyuVisualWallet.publish(
+            accountId: account,
+            active: ledger.enabled,
+            stars: ledger.balance(account, .stars),
+            gram: ledger.balance(account, .gram)
+        )
     }
 
     @discardableResult
     fileprivate static func edit<T>(_ account: Int64, _ edit: (inout Ledger) throws -> T) throws -> T {
         guard let store else { throw CocoaError(.fileNoSuchFile) }
         let result = try store.edit(account, edit)
+        mirror(account)
         NotificationCenter.default.post(name: didChange, object: nil)
         return result
     }
@@ -184,6 +246,13 @@ public enum AyuVisualNFT {
         ArtView(context: context, theme: theme, art: gift.art)
     }
 
+    /// The local copy of a collectible that this account holds, by its link name.
+    public static func localItemId(_ context: AccountContext, slug: String) -> UUID? {
+        let account = context.account.peerId.toInt64()
+        let key = slug.lowercased()
+        return (try? read(account))?.collection(of: account).first(where: { $0.sourceKey == key })?.id
+    }
+
     public static func openProfileGift(_ context: AccountContext, id: UUID) -> ViewController {
         VisualNFTScreen(context: context, mode: .item(id))
     }
@@ -195,17 +264,9 @@ public enum AyuVisualNFT {
         fileprivate let art: NFTArtwork
     }
 
+    /// The plaque under the chat header is retired; gifts show in the profile's gifts list.
     public static func latestChatGift(_ context: AccountContext, peer: EnginePeer.Id) -> ChatGift? {
-        guard supports(peer), let event = (try? read(context.account.peerId.toInt64()))?.events(for: peer.toInt64()).first else { return nil }
-        let title: String
-        switch event.kind {
-        case .purchase: title = "Вы купили себе подарок"
-        case .gift: title = "Вы подарили подарок"
-        case .transfer: title = "Вы передали подарок"
-        case .sale: title = "Вы продали подарок"
-        }
-        let detail = event.art.displayName + (event.price.map { " · \($0.label)" } ?? "")
-        return ChatGift(id: event.id, title: title, detail: detail, art: event.art)
+        return nil
     }
 
     public static func chatGiftView(_ context: AccountContext, theme: PresentationTheme, gift: ChatGift) -> UIView {
@@ -253,36 +314,55 @@ public enum AyuVisualNFT {
         return true
     }
 
+    private static func showAlert(_ context: AccountContext, _ text: String, from controller: ViewController) {
+        DispatchQueue.main.async { [weak controller] in
+            guard let controller, controller.viewIfLoaded?.window != nil else { return }
+            let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+            controller.present(textAlertController(context: context, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: strings.Common_OK, action: {})], parseMarkdown: false), in: .window(.root))
+        }
+    }
+
     private static func confirmPurchase(context: AccountContext, art: NFTArtwork, sourceKey: String?, recipient: EnginePeer.Id, prices: [VisualNFTPrice], from controller: ViewController, completion: (() -> Void)?) {
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let strings = presentationData.strings
         guard supports(recipient), !prices.isEmpty else {
-            showNotice("У подарка нет доступной цены в Stars или GRAM для симуляции.", from: controller)
+            showAlert(context, strings.Gift_Buy_ErrorUnknown, from: controller)
             return
         }
         let id = context.account.peerId.toInt64()
         let gift = recipient != context.account.peerId
-        let alert = UIAlertController(title: gift ? "Подарить визуально" : "Купить визуально", message: "\(art.displayName)\nТолько на этом устройстве. Telegram не получит платёж или подарок.", preferredStyle: .alert)
-        var canAfford = false
-        for price in prices {
-            guard let balance = balance(context, gram: price.currency == .gram), balance >= price.units else { continue }
-            canAfford = true
-            alert.addAction(UIAlertAction(title: price.label + " из \(price.currency.format(balance))", style: .default) { [weak controller] _ in
+        let affordable = prices.filter { price in
+            guard let balance = balance(context, gram: price.currency == .gram) else { return false }
+            return balance >= price.units
+        }
+        guard !affordable.isEmpty else {
+            showAlert(context, "Недостаточно средств на балансе.", from: controller)
+            return
+        }
+        var actions: [TextAlertAction] = [TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {})]
+        var priceTexts: [String] = []
+        for price in affordable {
+            let buttonTitle: String
+            switch price.currency {
+            case .stars:
+                buttonTitle = strings.Gift_Buy_Confirm_BuyFor(Int32(clamping: price.units))
+                priceTexts.append(strings.Gift_Buy_Confirm_Text_Stars(Int32(clamping: price.units)))
+            case .gram:
+                let value = formatTonAmountText(price.units, dateTimeFormat: presentationData.dateTimeFormat, maxDecimalPositions: nil)
+                buttonTitle = strings.Gift_Buy_Confirm_BuyForTon(value).string
+                priceTexts.append(value + " GRAM")
+            }
+            actions.append(TextAlertAction(type: .defaultAction, title: buttonTitle, action: { [weak controller] in
                 guard let controller else { return }
                 do {
                     try edit(id) { try $0.acquire(art, sourceKey: sourceKey, buyer: id, recipient: recipient.toInt64(), price: price, gift: gift) }
-                    if let completion { completion() }
-                    else { showNotice(gift ? "Подарок добавлен в локальный профиль и чат получателя." : "Подарок добавлен в локальный профиль и «Избранное».", from: controller) }
-                } catch { showNotice(errorText(error), from: controller) }
-            })
+                    completion?()
+                } catch { showAlert(context, errorText(error), from: controller) }
+            }))
         }
-        guard canAfford else {
-            showNotice(prices.map(\.label).joined(separator: " / ") + "\nНедостаточно средств или визуальная валюта выключена.", from: controller)
-            return
-        }
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        controller.present(alert, animated: true)
+        let text = strings.Gift_Buy_Confirm_Text(art.displayName, priceTexts.joined(separator: " / ")).string
+        controller.present(textAlertController(context: context, title: strings.Gift_Buy_Confirm_Title, text: text, actions: actions, parseMarkdown: true), in: .window(.root))
     }
-
-
 }
 
 private struct NFTPeer {

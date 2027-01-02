@@ -2525,6 +2525,14 @@ private final class GiftViewSheetContent: CombinedComponent {
                 var items: [ContextMenuItem] = []
                 let strings = presentationData.strings
 
+                if AyuVisualNFT.preferences(self.context).enabled, let localId = AyuVisualNFT.localItemId(self.context, slug: gift.slug) {
+                    let context = self.context
+                    items.append(.action(ContextMenuActionItem(text: "Продать или передать", icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Gift"), color: theme.contextMenu.primaryColor) }, action: { [weak controller] c, _ in
+                        c?.dismiss(completion: { [weak controller] in
+                            controller?.push(AyuVisualNFT.openProfileGift(context, id: localId))
+                        })
+                    })))
+                }
 
                 if let reference = arguments.reference, case .unique = arguments.gift, let togglePinnedToTop = controller.togglePinnedToTop, let pinnedToTop = arguments.pinnedToTop {
                     items.append(.action(ContextMenuActionItem(text: pinnedToTop ? strings.PeerInfo_Gifts_Context_Unpin : strings.PeerInfo_Gifts_Context_Pin , icon: { theme in generateTintedImage(image: UIImage(bundleImageName: pinnedToTop ? "Chat/Context Menu/Unpin" : "Chat/Context Menu/Pin"), color: theme.contextMenu.primaryColor) }, action: { [weak self, weak controller] c, f in
@@ -6443,7 +6451,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 if state.cachedSubtitleStarImage == nil || state.cachedSubtitleStarImage?.1 !== environment.theme {
                     state.cachedSubtitleStarImage = (generateTintedImage(image: UIImage(bundleImageName: "Chat/Message/StarsCount"), color: .white)!, theme)
                 }
-                var buyString = AyuVisualNFT.preferences(component.context).enabled ? "Купить визуально" : strings.Gift_View_BuyFor
+                var buyString = strings.Gift_View_BuyFor
                 
                 var buttonAttributedSubtitleString: NSMutableAttributedString?
                 let currencySymbol: String
