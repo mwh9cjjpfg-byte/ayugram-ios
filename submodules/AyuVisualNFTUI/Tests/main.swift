@@ -66,7 +66,7 @@ private func run() throws {
     try check(restarted.read(a).balance(b, .stars) == 1_000 && restarted.read(a).balance(b, .gram) == nil, "Switches not independent")
     try restarted.edit(a) { $0.currencies.insert(.gram) }
     try restarted.edit(a) { try $0.buy(gift, buyer: b, seller: a, recipient: b, expected: gram) }
-    try check(restarted.read(a).balance(a, .gram) == 101_230_000_001 && restarted.read(a).balance(b, .gram) == 98_769_999_999, "Local sale is not balanced")
+    try check(restarted.read(a).balance(a, .gram) == 101_205_400_000 && restarted.read(a).balance(b, .gram) == 98_769_999_999, "Local sale is not balanced")
     try check(restarted.read(a).balance(a, .stars) == 1_000 && restarted.read(a).wearing(by: a, premium: true) == nil, "GRAM sale changed Stars or left the old badge on")
     try expect(.notFound) { try restarted.edit(a) { try $0.transfer(gift, from: a, to: channel) } }
     try restarted.edit(a) { try $0.transfer(gift, from: b, to: channel, gift: true) }
@@ -83,7 +83,42 @@ private func run() throws {
     try restarted.edit(a) { try $0.setListing(custom, by: a, price: stars) }
     try restarted.edit(a) { try $0.buy(custom, buyer: b, seller: a, recipient: channel, expected: stars, gift: true) }
     let snapshot = try VisualNFTStore<String>(directory: root).read(a)
-    try check(snapshot.balance(a, .stars) == 1_000 && snapshot.balance(b, .stars) == 650 && snapshot.item(custom)?.owner == channel && snapshot.item(custom)?.giftedBy == b, "Paid local gift did not persist with the correct buyer, seller, recipient and price")
+    try check(snapshot.balance(a, .stars) == 930 && snapshot.balance(b, .stars) == 650 && snapshot.item(custom)?.owner == channel && snapshot.item(custom)?.giftedBy == b, "Paid local gift did not persist with the correct buyer, seller, recipient and price")
+    try check(VisualNFTPrice(currency: .stars, units: 1_000).proceeds == 800, "Stars proceeds must be 80%")
+    try check(VisualNFTPrice(currency: .gram, units: 1_000_000_000).proceeds == 980_000_000, "GRAM proceeds must be 98%")
+    try check(VisualNFTPrice(currency: .stars, units: Int64.max).proceeds > 0, "Commission calculation overflowed")
+    try expect(.invalidPrice) { try restarted.edit(a) { try $0.setBalance(-1, peer: a, currency: .stars) } }
+    let now = Date(timeIntervalSince1970: 10_000)
+    try restarted.edit(a) { try $0.setBalance(25, peer: a, currency: .stars) }
+    try restarted.edit(a) { try $0.transfer(selfGift, from: a, to: b, fee: VisualNFTPrice(currency: .stars, units: 25)) }
+    try check(restarted.read(a).balance(a, .stars) == 0 && restarted.read(a).events(for: b).first?.kind == .transfer, "25 Stars transfer not recorded")
+    let timed = try restarted.edit(a) { try $0.acquire("timed", sourceKey: nil, buyer: a, recipient: a) }
+    let price = VisualNFTPrice(currency: .stars, units: 1_000)
+    try restarted.edit(a) { try $0.setListing(timed, by: a, price: price, now: now, delay: 0) }
+    let reload = VisualNFTStore<String>(directory: root)
+    try check(!reload.read(a).hasDueSales(at: now.addingTimeInterval(4)) && reload.read(a).hasDueSales(at: now.addingTimeInterval(5)), "Minimum sale delay lost after restart")
+    try reload.edit(a) { $0.enabled = false; $0.settleSales(at: now.addingTimeInterval(6)) }
+    try reload.edit(a) { $0.enabled = true }
+    try check(reload.read(a).item(timed) != nil, "Simulated sale ran while disabled")
+    try reload.edit(a) { $0.settleSales(at: now.addingTimeInterval(6)) }
+    try reload.edit(a) { $0.settleSales(at: now.addingTimeInterval(7)) }
+    try check(reload.read(a).balance(a, .stars) == 800 && reload.read(a).item(timed) == nil && reload.read(a).events(for: a).first?.kind == .sale, "Timed sale did not settle exactly once")
+    try reload.edit(a) { _ = try $0.acquire("ordinary gift", sourceKey: nil, buyer: a, recipient: b, price: stars, gift: true) }
+    try reload.edit(a) { _ = try $0.acquire("ordinary gift", sourceKey: nil, buyer: a, recipient: a, price: stars) }
+    try check(reload.read(a).balance(a, .stars) == 100 && reload.read(a).events(for: a).first?.kind == .purchase && reload.read(a).events(for: b).first?.kind == .gift, "Gift and purchase receipts not separated")
+    // Legacy files omitted both event history and the sale deadline.
+    let savePath = root.appendingPathComponent("10.json")
+    let saved = try Data(contentsOf: savePath)
+    var old = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
+    old.removeValue(forKey: "history")
+    old["items"] = (old["items"] as! [[String: Any]]).map { original in
+        var item = original
+        item.removeValue(forKey: "saleDeadline")
+        return item
+    }
+    try JSONSerialization.data(withJSONObject: old).write(to: savePath)
+    let legacy = try VisualNFTStore<String>(directory: root).read(a)
+    try check(legacy.balance(a, .stars) == 100 && legacy.collection(of: b).count == 2 && legacy.events(for: a).isEmpty, "Previous local data did not migrate")
     let blocker = root.appendingPathComponent("directory-is-a-file")
     try Data("block".utf8).write(to: blocker)
     let unwritable = VisualNFTStore<String>(directory: blocker)

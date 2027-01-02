@@ -552,7 +552,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     // a gift that is not listed, whose amounts are empty rather than nil once decoded (as on an
                     // on-chain offer's card): the server answers STARGIFT_NOT_FOUND.
                     let isListed = arguments.resellAmounts?.contains(where: { $0.amount.value > 0 }) == true
-                    if isListed, !isOwn, !gift.flags.contains(.isOnchainSale) {
+                    if isListed, !isOwn, !gift.flags.contains(.isOnchainSale), !AyuVisualNFT.preferences(context).enabled {
                         self.buyFormDisposable = (context.engine.payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: context.account.peerId, ton: gift.resellForTonOnly, hideName: true, text: nil, entities: nil), themeParams: nil)
                         |> deliverOnMainQueue).start(next: { [weak self] paymentForm in
                             guard let self else {
@@ -2524,16 +2524,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 }
                 var items: [ContextMenuItem] = []
                 let strings = presentationData.strings
-                if AyuVisualNFT.preferences(self.context).enabled, case let .uniqueGift(_, recipient) = self.subject {
-                    let context = self.context
-                    let title = (gift.resellAmounts ?? []).isEmpty ? "Открыть визуальную копию" : "Купить визуально — без платежа Telegram"
-                    items.append(.action(ContextMenuActionItem(text: title, icon: { _ in nil }, action: { [weak controller] c, _ in
-                        c?.dismiss(completion: { [weak controller] in
-                            guard AyuVisualNFT.preferences(context).enabled else { return }
-                            controller?.push(AyuVisualNFT.marketItem(context: context, gift: gift, recipient: recipient))
-                        })
-                    })))
-                }
+
 
                 if let reference = arguments.reference, case .unique = arguments.gift, let togglePinnedToTop = controller.togglePinnedToTop, let pinnedToTop = arguments.pinnedToTop {
                     items.append(.action(ContextMenuActionItem(text: pinnedToTop ? strings.PeerInfo_Gifts_Context_Unpin : strings.PeerInfo_Gifts_Context_Pin , icon: { theme in generateTintedImage(image: UIImage(bundleImageName: pinnedToTop ? "Chat/Context Menu/Unpin" : "Chat/Context Menu/Pin"), color: theme.contextMenu.primaryColor) }, action: { [weak self, weak controller] c, f in
@@ -2833,6 +2824,8 @@ private final class GiftViewSheetContent: CombinedComponent {
             
             let context = self.context
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+            let recipientPeerId = self.recipientPeerId ?? self.context.account.peerId
+            if AyuVisualNFT.buyMarketIfEnabled(context: context, gift: uniqueGift, recipient: recipientPeerId, from: controller) { return }
             let giftTitle = "\(uniqueGift.title) #\(formatCollectibleNumber(uniqueGift.number, dateTimeFormat: presentationData.dateTimeFormat))"
             
             if let resellTooEarlyTimestamp = self.resellTooEarlyTimestamp {
@@ -2862,7 +2855,6 @@ private final class GiftViewSheetContent: CombinedComponent {
                 return
             }
             
-            let recipientPeerId = self.recipientPeerId ?? self.context.account.peerId
             buyStarGiftImpl(
                 context: self.context,
                 recipientPeerId: recipientPeerId,
@@ -6451,7 +6443,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 if state.cachedSubtitleStarImage == nil || state.cachedSubtitleStarImage?.1 !== environment.theme {
                     state.cachedSubtitleStarImage = (generateTintedImage(image: UIImage(bundleImageName: "Chat/Message/StarsCount"), color: .white)!, theme)
                 }
-                var buyString = strings.Gift_View_BuyFor
+                var buyString = AyuVisualNFT.preferences(component.context).enabled ? "Купить визуально" : strings.Gift_View_BuyFor
                 
                 var buttonAttributedSubtitleString: NSMutableAttributedString?
                 let currencySymbol: String

@@ -1,3 +1,4 @@
+import AyuVisualNFTUI
 import Foundation
 import UIKit
 import LocalAuthentication
@@ -825,6 +826,7 @@ private final class WalletScreenComponent: Component {
         private var component: WalletScreenComponent?
         private var environment: EnvironmentType?
         private var componentState: EmptyComponentState?
+        private var ayuVisualBalanceObserver: NSObjectProtocol?
 
         private var walletContext: WalletContext?
         private var walletState: WalletContext.State?
@@ -1014,6 +1016,7 @@ private final class WalletScreenComponent: Component {
         }
 
         deinit {
+            if let observer = self.ayuVisualBalanceObserver { NotificationCenter.default.removeObserver(observer) }
             self.stakingInfoDisposable.dispose()
             self.stakingUpdatesDisposable.dispose()
             self.stakingConfigurationDisposable.dispose()
@@ -3482,6 +3485,19 @@ private final class WalletScreenComponent: Component {
             |> deliverOnMainQueue
             |> map { hasConnectedApps -> ContextController.Items in
                 var items = items
+                if AyuVisualNFT.balance(component.context, gram: true) != nil {
+                    items.insert(.action(ContextMenuActionItem(
+                        text: "Изменить визуальный баланс GRAM",
+                        icon: { _ in nil },
+                        action: { [weak controller] _, dismiss in
+                            dismiss(.default)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak controller] in
+                                guard let controller else { return }
+                                AyuVisualNFT.editBalance(context: component.context, gram: true, from: controller)
+                            }
+                        }
+                    )), at: 0)
+                }
                 if hasConnectedApps {
                     items.insert(connectedAppsItem, at: items.count - 2)
                 }
@@ -3708,6 +3724,11 @@ private final class WalletScreenComponent: Component {
             self.component = component
             self.environment = environment
             self.componentState = state
+            if self.ayuVisualBalanceObserver == nil {
+                self.ayuVisualBalanceObserver = NotificationCenter.default.addObserver(forName: AyuVisualNFT.didChange, object: nil, queue: .main) { [weak self] _ in
+                    self?.componentState?.updated(transition: .immediate)
+                }
+            }
             let previousContentOffset = self.scrollView.contentOffset
             let clippingFrame = CGRect(origin: .zero, size: availableSize)
             ComponentTransition.immediate.setFrame(view: self.cardBalanceClippingView, frame: clippingFrame)
@@ -3955,7 +3976,10 @@ private final class WalletScreenComponent: Component {
                     qrPressed: { [weak self] in
                         self?.openReceive()
                     },
-                    qrAccessibilityLabel: environment.strings.Wallet_Receive_ShowQR
+                    qrAccessibilityLabel: environment.strings.Wallet_Receive_ShowQR,
+                    visualBalanceText: AyuVisualNFT.balance(component.context, gram: true).map {
+                        "Визуально: \(formatTonAmountText($0, dateTimeFormat: environment.dateTimeFormat, maxDecimalPositions: nil)) GRAM"
+                    }
                 )),
                 environment: {},
                 containerSize: CGSize(width: cardWidth, height: availableSize.height)

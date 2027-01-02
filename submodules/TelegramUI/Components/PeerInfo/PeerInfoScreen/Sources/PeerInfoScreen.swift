@@ -5780,14 +5780,17 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             if !self.isSettings && !self.state.isEditing, self.peerId.namespace != Namespaces.Peer.SecretChat,
                let peer = self.data?.peer, AyuVisualNFT.supports(peer.id), AyuVisualNFT.preferences(self.context).enabled {
                 let peerId = peer.id
-                let name = peer.compactDisplayTitle
-                let count = AyuVisualNFT.count(self.context, peer: peerId)
-                let text = count > 0 ? "Визуальные NFT · \(count)" : "Визуальные NFT"
-                let row = PeerInfoScreenActionItem(id: "ayuVisualNFT", text: text, action: { [weak self] in
-                    guard let self, AyuVisualNFT.preferences(self.context).enabled else { return }
-                    self.controller?.push(AyuVisualNFT.profile(context: self.context, peer: peerId, name: name))
-                })
-                items.append((AnyHashable("ayuVisualNFT"), [row]))
+                let gifts = AyuVisualNFT.profileGifts(self.context, peer: peerId)
+                if !gifts.isEmpty {
+                    var giftItems: [PeerInfoScreenItem] = [PeerInfoScreenActionItem(id: "ayuVisualNFTHeader", text: "Подарки · локальная симуляция", action: nil)]
+                    for row in stride(from: 0, to: gifts.count, by: 3) {
+                        giftItems.append(AyuVisualGiftProfileRow(id: row, gifts: Array(gifts[row..<min(row + 3, gifts.count)]), open: { [weak self] id in
+                            guard let self, AyuVisualNFT.preferences(self.context).enabled else { return }
+                            self.controller?.push(AyuVisualNFT.openProfileGift(self.context, id: id))
+                        }))
+                    }
+                    items.append((AnyHashable("ayuVisualNFT"), giftItems))
+                }
             }
             contentHeight += headerHeight
             if !((self.isSettings || self.isMyProfile) && self.state.isEditing) {

@@ -26,6 +26,7 @@ final class StarsBalanceComponent: Component {
     let actionCooldownUntilTimestamp: Int32?
     let actionIcon: UIImage?
     let action: () -> Void
+    let editVisualBalance: (() -> Void)?
     let secondaryActionTitle: String?
     let secondaryActionIcon: UIImage?
     let secondaryActionCooldownUntilTimestamp: Int32?
@@ -44,6 +45,7 @@ final class StarsBalanceComponent: Component {
         actionIsEnabled: Bool,
         actionCooldownUntilTimestamp: Int32? = nil,
         actionIcon: UIImage? = nil,
+        editVisualBalance: (() -> Void)? = nil,
         action: @escaping () -> Void,
         secondaryActionTitle: String? = nil,
         secondaryActionIcon: UIImage? = nil,
@@ -63,6 +65,7 @@ final class StarsBalanceComponent: Component {
         self.actionCooldownUntilTimestamp = actionCooldownUntilTimestamp
         self.actionIcon = actionIcon
         self.action = action
+        self.editVisualBalance = editVisualBalance
         self.secondaryActionTitle = secondaryActionTitle
         self.secondaryActionCooldownUntilTimestamp = secondaryActionCooldownUntilTimestamp
         self.secondaryActionIcon = secondaryActionIcon
@@ -71,6 +74,7 @@ final class StarsBalanceComponent: Component {
     }
     
     static func ==(lhs: StarsBalanceComponent, rhs: StarsBalanceComponent) -> Bool {
+        if (lhs.editVisualBalance != nil) != (rhs.editVisualBalance != nil) { return false }
         if lhs.theme !== rhs.theme {
             return false
         }
@@ -131,8 +135,16 @@ final class StarsBalanceComponent: Component {
             // The currency glyph beside the amount: the screen's title names the currency.
             self.icon.accessibilityElementsHidden = true
             self.addSubview(self.icon)
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(self.ayuEditStars(_:)))
+            hold.minimumPressDuration = 5
+            hold.cancelsTouchesInView = false
+            self.icon.addGestureRecognizer(hold)
         }
         
+        @objc private func ayuEditStars(_ gesture: UILongPressGestureRecognizer) {
+            if gesture.state == .began { self.component?.editVisualBalance?() }
+        }
+
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
@@ -149,6 +161,14 @@ final class StarsBalanceComponent: Component {
             
             self.component = component
             self.state = state
+            self.icon.isUserInteractionEnabled = component.editVisualBalance != nil
+            self.icon.accessibilityElementsHidden = component.editVisualBalance == nil
+            self.icon.isAccessibilityElement = component.editVisualBalance != nil
+            self.icon.accessibilityLabel = "Редактировать визуальные звёзды"
+            self.icon.accessibilityTraits = .button
+            self.icon.accessibilityCustomActions = component.editVisualBalance.map { action in
+                [UIAccessibilityCustomAction(name: "Изменить визуальный баланс") { _ in action(); return true }]
+            }
             
             var remainingCooldownSeconds: Int32 = 0
             if let cooldownUntilTimestamp = component.actionCooldownUntilTimestamp {
@@ -275,6 +295,9 @@ final class StarsBalanceComponent: Component {
                 }
             }
             
+            if component.editVisualBalance != nil {
+                subtitleText = "Визуальные звёзды · удерживайте значок 5 секунд"
+            }
             if let subtitleText {
                 let subtitleSize = self.subtitle.update(
                     transition: .immediate,

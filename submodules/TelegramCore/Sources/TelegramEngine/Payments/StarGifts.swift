@@ -4622,7 +4622,13 @@ private final class ResaleGiftsContextImpl {
         self.loadMore(skipLoadingUpdate: true)
     }
 
-    func loadMore(skipLoadingUpdate: Bool = false) {
+    /// Refresh only the visible first page. Leave paginated lists and a pending request alone.
+    func refreshFirstPage() {
+        guard case .ready = self.dataState, self.consumedOffsets.isEmpty else { return }
+        self.loadMore(skipLoadingUpdate: true, isRefresh: true)
+    }
+
+    func loadMore(skipLoadingUpdate: Bool = false, isRefresh: Bool = false) {
         let giftId = self.giftId
         let accountPeerId = self.account.peerId
         let network = self.account.network
@@ -4637,7 +4643,8 @@ private final class ResaleGiftsContextImpl {
         
         let dataState = self.dataState
 
-        if case let .ready(true, initialNextOffset) = dataState {
+        if case let .ready(canLoadMore, nextOffset) = dataState, isRefresh || canLoadMore {
+            let initialNextOffset = isRefresh ? nil : nextOffset
             if let initialNextOffset {
                 self.consumedOffsets.insert(initialNextOffset)
             } else {
@@ -4689,7 +4696,7 @@ private final class ResaleGiftsContextImpl {
             }
             |> mapToSignal { result -> Signal<([StarGift], [StarGift.UniqueGift.Attribute]?, [ResaleGiftsContext.Attribute: Int32]?, Int64?, Int32, String?), NoError> in
                 guard let result else {
-                    return .single(([], nil, nil, nil, 0, nil))
+                    return .single(([], nil, nil, nil, isRefresh ? -1 : 0, nil))
                 }
                 return postbox.transaction { transaction -> ([StarGift], [StarGift.UniqueGift.Attribute]?, [ResaleGiftsContext.Attribute: Int32]?, Int64?, Int32, String?) in
                     switch result {
@@ -4773,6 +4780,10 @@ private final class ResaleGiftsContextImpl {
             |> deliverOn(self.queue)).start(next: { [weak self] (gifts, attributes, attributeCount, attributesHash, count, nextOffset) in
                 guard let self else {
                     return 
+                }
+                if isRefresh && count < 0 {
+                    self.dataState = dataState
+                    return
                 }
                 var gifts = gifts
                 if !self.removedSlugs.isEmpty {
@@ -5052,6 +5063,12 @@ public final class ResaleGiftsContext {
         }
     }
     
+    public func refreshFirstPage() {
+        self.impl.with { impl in
+            impl.refreshFirstPage()
+        }
+    }
+
     public func updateSorting(_ sorting: ResaleGiftsContext.Sorting) {
         self.impl.with { impl in
             impl.updateSorting(sorting)

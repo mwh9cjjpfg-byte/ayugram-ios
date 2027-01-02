@@ -1,3 +1,4 @@
+import AyuVisualNFTUI
 import Foundation
 import UIKit
 import Display
@@ -378,7 +379,10 @@ private final class GiftSetupScreenComponent: Component {
                 } else {
                     self.proceedWithPremiumGift()
                 }
-            case .starGift:
+            case let .starGift(gift, _):
+                if AyuVisualNFT.buyRegularIfEnabled(context: component.context, gift: gift, recipient: component.peerId, price: gift.price, from: environment.controller(), completion: { [weak self] in
+                    self?.environment?.controller()?.dismiss()
+                }) { return }
                 self.proceedWithStarGift()
             }
         }
@@ -1134,6 +1138,8 @@ private final class GiftSetupScreenComponent: Component {
             self.component = component
             self.state = state
             self.environment = environment
+            let visualMode = AyuVisualNFT.preferences(component.context).enabled
+            if visualMode, case .starGift = component.subject { self.includeUpgrade = false }
             
             let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
             
@@ -1745,7 +1751,7 @@ private final class GiftSetupScreenComponent: Component {
                                             )
                                         )),
                                     ], alignment: .left, spacing: 2.0)),
-                                    accessory: .toggle(ListActionItemComponent.Toggle(style: .regular, isOn: self.includeUpgrade, isEnabled: forceUnique != true, action: { [weak self] _ in
+                                    accessory: .toggle(ListActionItemComponent.Toggle(style: .regular, isOn: self.includeUpgrade, isEnabled: !visualMode && forceUnique != true, action: { [weak self] _ in
                                         guard let self, forceUnique != true else {
                                             return
                                         }
@@ -1951,7 +1957,7 @@ private final class GiftSetupScreenComponent: Component {
                 }
                 let amountString = presentationStringsFormattedNumber(Int32(finalPrice), presentationData.dateTimeFormat.groupingSeparator)
                 let buttonTitle = isSelfGift ? environment.strings.Gift_Send_Buy : environment.strings.Gift_Send_Send
-                buttonString = "\(buttonTitle)  # \(amountString)"
+                buttonString = "\(visualMode ? "Визуальный подарок" : buttonTitle)  # \(amountString)"
                 if let availability = starGift.availability, availability.remains == 0 {
                     buttonIsEnabled = false
                 }

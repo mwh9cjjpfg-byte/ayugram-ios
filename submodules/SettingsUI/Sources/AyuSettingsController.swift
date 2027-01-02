@@ -46,7 +46,7 @@ private enum AyuSettingsInput {
 
 private enum AyuSettingsAction {
     case ticTacToe
-    case visualCollection
+    case visualCollection, visualConstructor, visualGiftCatalog
 }
 
 private struct AyuSettingsSnapshot: Equatable {
@@ -241,9 +241,11 @@ private func ayuSettingsEntries(snapshot: AyuSettingsSnapshot) -> [AyuSettingsEn
     entries.append(.toggle(92, 8, "Визуальные Stars", .visualStars, v[20]))
     entries.append(.toggle(93, 8, "Визуальные GRAM", .visualGram, v[21]))
     if v[19] {
-        entries.append(.action(94, 8, "Моя локальная коллекция", .visualCollection))
+        entries.append(.action(94, 8, "Добавить NFT в профиль по ссылке", .visualCollection))
+        entries.append(.action(95, 8, "Визуально купить подарок себе в Telegram Market", .visualGiftCatalog))
+        entries.append(.action(96, 8, "Визуальный конструктор NFT", .visualConstructor))
     }
-    entries.append(.footer(95, 8, "Коллекция и виртуальные балансы хранятся на этом устройстве. Переключатели ничего не удаляют. Telegram не получает подарков, переводов или платежей."))
+    entries.append(.footer(97, 8, "Коллекция и виртуальные балансы хранятся на этом устройстве. Переключатели ничего не удаляют. Telegram не получает подарков, переводов или платежей."))
     return entries
 }
 
@@ -366,7 +368,13 @@ public func ayuSettingsController(context: AccountContext) -> ViewController {
                 pushControllerImpl?(AyuTicTacToeController(context: context))
             case .visualCollection:
                 guard AyuVisualNFT.preferences(context).enabled else { return }
-                pushControllerImpl?(AyuVisualNFT.profile(context: context, peer: context.account.peerId, name: "Я"))
+                pushControllerImpl?(AyuVisualNFT.importScreen(context: context))
+            case .visualGiftCatalog:
+                guard AyuVisualNFT.preferences(context).enabled else { return }
+                pushControllerImpl?(context.sharedContext.makeGiftOptionsController(context: context, peerId: context.account.peerId, premiumOptions: [], hasBirthday: false, completion: nil))
+            case .visualConstructor:
+                guard AyuVisualNFT.preferences(context).enabled else { return }
+                pushControllerImpl?(AyuVisualNFT.constructor(context: context))
             }
         }
     )

@@ -1,3 +1,4 @@
+import AyuVisualNFTUI
 import Foundation
 import UIKit
 import Display
@@ -24,6 +25,7 @@ public func buyStarGiftImpl(
     purchaseSentFromWallet: (() -> Void)? = nil,
     completion: @escaping () -> Void
 ) {
+    if AyuVisualNFT.buyMarketIfEnabled(context: context, gift: uniqueGift, recipient: recipientPeerId, from: getController()) { return }
     if uniqueGift.flags.contains(.isOnchainSale) {
         // An on-chain lot cannot go through the resale invoice; it is paid from the user's wallet, and the gift goes
         // to the recipient's address.

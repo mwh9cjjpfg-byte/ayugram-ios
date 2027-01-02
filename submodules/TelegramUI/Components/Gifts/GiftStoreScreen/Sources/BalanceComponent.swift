@@ -1,3 +1,4 @@
+import AyuVisualNFTUI
 import Foundation
 import UIKit
 import Display
@@ -44,6 +45,7 @@ final class BalanceComponent: Component {
         private var starsBalance: Int64 = 0
         private var tonBalance: Int64 = 0
         private var balanceDisposable: Disposable?
+        private var visualObserver: NSObjectProtocol?
                         
         override public init(frame: CGRect) {
             super.init(frame: frame)
@@ -56,6 +58,7 @@ final class BalanceComponent: Component {
         }
         
         deinit {
+            if let observer = self.visualObserver { NotificationCenter.default.removeObserver(observer) }
             self.balanceDisposable?.dispose()
         }
         
@@ -74,6 +77,11 @@ final class BalanceComponent: Component {
             }
             self.component = component
             self.componentState = state
+            if self.visualObserver == nil {
+                self.visualObserver = NotificationCenter.default.addObserver(forName: AyuVisualNFT.didChange, object: nil, queue: .main) { [weak self] _ in
+                    self?.componentState?.updated(transition: .immediate)
+                }
+            }
             
             if self.balanceDisposable == nil {
                 if let starsContext = component.context.starsContext {
@@ -97,7 +105,12 @@ final class BalanceComponent: Component {
 
             var rawString: String = ""
             let starsBalanceString = "**⭐️\(presentationStringsFormattedNumber(Int32(clamping: self.starsBalance), presentationData.dateTimeFormat.groupingSeparator))**"
-            if self.tonBalance > 0 {
+            if AyuVisualNFT.preferences(component.context).enabled {
+                let visualStars = AyuVisualNFT.balance(component.context).map { "⭐️\($0)" }
+                let visualGram = AyuVisualNFT.balance(component.context, gram: true).map { "💎" + formatTonAmountText($0, dateTimeFormat: presentationData.dateTimeFormat) }
+                let values = [visualStars, visualGram].compactMap { $0 }.joined(separator: " · ")
+                rawString = "Локально\n" + (values.isEmpty ? "Валюты отключены" : values)
+            } else if self.tonBalance > 0 {
                 let tonBalanceString = "**💎\(formatTonAmountText(self.tonBalance, dateTimeFormat: presentationData.dateTimeFormat))**"
                 rawString = starsBalanceString + "\n" + tonBalanceString
             } else {

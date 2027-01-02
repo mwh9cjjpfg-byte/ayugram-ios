@@ -1,3 +1,4 @@
+import AyuVisualNFTUI
 import Foundation
 import UIKit
 import Display
@@ -146,6 +147,7 @@ final class StarsTransactionsScreenComponent: Component {
         /// the header and the content are centered on; the full width's center elsewhere.
         private var bandCenterX: CGFloat?
         private var controller: (() -> ViewController?)?
+        private var ayuVisualBalanceObserver: NSObjectProtocol?
         
         private var enableVelocityTracking: Bool = false
         private var previousVelocityM1: CGFloat = 0.0
@@ -221,6 +223,7 @@ final class StarsTransactionsScreenComponent: Component {
         }
         
         deinit {
+            if let observer = self.ayuVisualBalanceObserver { NotificationCenter.default.removeObserver(observer) }
             self.stateDisposable?.dispose()
             self.revenueStateDisposable?.dispose()
             self.subscriptionsStateDisposable?.dispose()
@@ -380,6 +383,12 @@ final class StarsTransactionsScreenComponent: Component {
             
             self.component = component
             self.state = state
+            if self.ayuVisualBalanceObserver == nil {
+                self.ayuVisualBalanceObserver = NotificationCenter.default.addObserver(forName: AyuVisualNFT.didChange, object: nil, queue: .main) { [weak self] _ in
+                    self?.state?.updated(transition: .immediate)
+                }
+            }
+            let visualStars = component.starsContext.ton ? nil : AyuVisualNFT.balance(component.context)
             
             var balanceUpdated = false
             if let starsState = self.starsState {
@@ -596,7 +605,7 @@ final class StarsTransactionsScreenComponent: Component {
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: environment.strings.Stars_Intro_Balance,
+                        string: visualStars != nil ? "Визуальный баланс" : environment.strings.Stars_Intro_Balance,
                         font: Font.regular(14.0),
                         textColor: environment.theme.actionSheet.primaryTextColor
                     )),
@@ -610,7 +619,7 @@ final class StarsTransactionsScreenComponent: Component {
             if component.starsContext.ton {
                 formattedBalance = formatTonAmountText(self.starsState?.balance.value ?? 0, dateTimeFormat: environment.dateTimeFormat)
             } else {
-                formattedBalance = formatStarsAmountText(self.starsState?.balance ?? StarsAmount.zero, dateTimeFormat: environment.dateTimeFormat)
+                formattedBalance = formatStarsAmountText(visualStars.map { StarsAmount(value: $0, nanos: 0) } ?? self.starsState?.balance ?? StarsAmount.zero, dateTimeFormat: environment.dateTimeFormat)
             }
             let smallLabelFont = Font.regular(11.0)
             let labelFont = Font.semibold(14.0)
@@ -777,13 +786,17 @@ final class StarsTransactionsScreenComponent: Component {
                             theme: environment.theme,
                             strings: environment.strings,
                             dateTimeFormat: environment.dateTimeFormat,
-                            count: self.starsState?.balance ?? StarsAmount.zero,
+                            count: visualStars.map { StarsAmount(value: $0, nanos: 0) } ?? self.starsState?.balance ?? StarsAmount.zero,
                             currency: component.starsContext.ton ? .ton : .stars,
                             rate: component.starsContext.ton ? self.revenueState?.usdRate : nil,
                             actionTitle: component.starsContext.ton ? environment.strings.Ton_Withdraw : (withdrawAvailable ? environment.strings.Stars_Intro_BuyShort : environment.strings.Stars_Intro_Buy),
-                            actionAvailable: (!premiumConfiguration.areStarsDisabled && !premiumConfiguration.isPremiumDisabled) && (!component.starsContext.ton || tonWithdrawAvailable),
+                            actionAvailable: visualStars == nil && (!premiumConfiguration.areStarsDisabled && !premiumConfiguration.isPremiumDisabled) && (!component.starsContext.ton || tonWithdrawAvailable),
                             actionIsEnabled: true,
                             actionIcon: component.starsContext.ton ? nil : PresentationResourcesItemList.itemListRoundTopupIcon(environment.theme),
+                            editVisualBalance: visualStars != nil ? { [weak self] in
+                                guard let self, let controller = self.controller?(), let component = self.component else { return }
+                                AyuVisualNFT.editBalance(context: component.context, from: controller)
+                            } : nil,
                             action: { [weak self] in
                                 guard let self, let component = self.component else {
                                     return

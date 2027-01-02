@@ -1,3 +1,4 @@
+import AyuVisualNFTUI
 import Foundation
 import UIKit
 import Display
@@ -485,6 +486,7 @@ public func buyStarGiftOnchainImpl(
     updateIsBalanceVisible: @escaping (Bool) -> Void,
     completion: @escaping () -> Void
 ) {
+    if AyuVisualNFT.buyMarketIfEnabled(context: context, gift: uniqueGift, recipient: recipientPeerId ?? context.account.peerId, from: getController()) { return }
     requestGiftWalletSigningAccess(context: context, getController: getController, action: {
         buyStarGiftOnchainWithSigningAccess(context: context, uniqueGift: uniqueGift, recipientPeerId: recipientPeerId, acceptedPrice: acceptedPrice, skipConfirmation: skipConfirmation, message: message, getController: getController, updateProgress: updateProgress, updateIsBalanceVisible: updateIsBalanceVisible, completion: completion)
     })

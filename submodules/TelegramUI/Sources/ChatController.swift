@@ -6127,11 +6127,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                         
                         if AyuVisualNFT.preferences(context).enabled, AyuVisualNFT.supports(peer.id) {
                             let peerId = peer.id
-                            let name = EnginePeer(peer).compactDisplayTitle
-                            items.append(.action(ContextMenuActionItem(text: "Подарить визуальный NFT", icon: { _ in nil }, action: { [weak self] _, f in
+                            items.append(.action(ContextMenuActionItem(text: "Открыть визуальные подарки", icon: { _ in nil }, action: { [weak self] _, f in
                                 f(.dismissWithoutContent)
                                 guard let self, AyuVisualNFT.preferences(context).enabled else { return }
-                                self.push(AyuVisualNFT.gift(context: context, peer: peerId, name: name))
+                                self.push(context.sharedContext.makeGiftOptionsController(context: context, peerId: peerId, premiumOptions: [], hasBirthday: false, completion: nil))
                             })))
                         }
 
@@ -6995,6 +6994,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
 
     deinit {
+        if let observer = self.ayuGiftChatObserver { NotificationCenter.default.removeObserver(observer) }
         self.isOnScreenPromise.set(false)
         let _ = ChatControllerCount.modify { value in
             return value - 1
@@ -7796,6 +7796,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if self.ayuGiftChatObserver == nil {
+            self.ayuGiftChatObserver = NotificationCenter.default.addObserver(forName: AyuVisualNFT.didChange, object: nil, queue: .main) { [weak self] _ in
+                self?.requestLayout(transition: .immediate)
+            }
+        }
+        self.requestLayout(transition: .immediate)
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
         // The chat's unread counters are on screen again: asked again if it was away.
@@ -8462,6 +8468,36 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     public var historyScrollIsHeldUpdated: (() -> Void)?
     
+    private var ayuGiftChatObserver: NSObjectProtocol?
+    private var ayuGiftChatCard: AyuGiftChatCard?
+
+    private func layoutAyuGiftChatCard(_ layout: ContainerViewLayout, top: CGFloat) -> CGFloat {
+        guard case .standard(.default) = self.presentationInterfaceState.mode, !self.isPreviewingMode,
+              case let .peer(peerId) = self.chatLocation, AyuVisualNFT.supports(peerId),
+              let gift = AyuVisualNFT.latestChatGift(self.context, peer: peerId) else {
+            self.ayuGiftChatCard?.removeFromSuperview()
+            self.ayuGiftChatCard = nil
+            return 0
+        }
+        let card: AyuGiftChatCard
+        if let current = self.ayuGiftChatCard, current.id == gift.id, current.theme === self.presentationData.theme {
+            card = current
+        } else {
+            self.ayuGiftChatCard?.removeFromSuperview()
+            card = AyuGiftChatCard(gift: gift, context: self.context, theme: self.presentationData.theme)
+            card.open = { [weak self] in
+                guard let self, AyuVisualNFT.preferences(self.context).enabled else { return }
+                self.push(AyuVisualNFT.giftHistory(context: self.context, peer: peerId))
+            }
+            self.ayuGiftChatCard = card
+            self.displayNode.view.addSubview(card)
+        }
+        let x = layout.safeInsets.left + 12
+        card.frame = CGRect(x: x, y: top + 3, width: max(0, layout.size.width - x - layout.safeInsets.right - 12), height: 66)
+        self.displayNode.view.bringSubviewToFront(card)
+        return 72
+    }
+
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         var layout = layout
         // `ViewController.requestLayout` and the navigation bar's relayout pass back the layout `super` was last given,
@@ -8513,7 +8549,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
                 
         var navigationBarTransition = transition
-        self.chatDisplayNode.containerLayoutUpdated(layout, navigationBarHeight: self.navigationLayout(layout: layout).navigationFrame.maxY, transition: transition, listViewTransaction: { updateSizeAndInsets, additionalScrollDistance, scrollToTop, completion in
+        let navigationBottom = self.navigationLayout(layout: layout).navigationFrame.maxY
+        let visualGiftCardHeight = self.layoutAyuGiftChatCard(layout, top: navigationBottom)
+        self.chatDisplayNode.containerLayoutUpdated(layout, navigationBarHeight: navigationBottom + visualGiftCardHeight, transition: transition, listViewTransaction: { updateSizeAndInsets, additionalScrollDistance, scrollToTop, completion in
             self.chatDisplayNode.historyNode.updateLayout(transition: transition, updateSizeAndInsets: updateSizeAndInsets, additionalScrollDistance: additionalScrollDistance, scrollToTop: scrollToTop, completion: completion)
         }, updateExtraNavigationBarBackgroundHeight: { value, hitTestSlop, extraNavigationTransition in
             navigationBarTransition = extraNavigationTransition

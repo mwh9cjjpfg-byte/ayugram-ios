@@ -40,6 +40,11 @@ struct VisualNFTPrice: Codable, Equatable {
     let units: Int64
     var label: String { "\(currency.format(units)) \(currency.label)" }
 
+    var proceeds: Int64 {
+        let percent: Int64 = currency == .stars ? 80 : 98
+        return units / 100 * percent + units % 100 * percent / 100
+    }
+
     /// Market encodes Stars as whole stars plus nanos, and GRAM as a count of nanograms already.
     static func marketQuote(currency: VisualNFTCurrency, value: Int64, nanos: Int32) -> Self? {
         guard value > 0, nanos == 0 else { return nil }
@@ -59,6 +64,17 @@ struct VisualNFTItem<Art: Codable>: Codable {
     var owner: Int64
     var listing: VisualNFTPrice?
     var giftedBy: Int64?
+    var saleDeadline: Date? = nil
+}
+
+struct VisualNFTEvent<Art: Codable>: Codable {
+    enum Kind: String, Codable { case purchase, gift, transfer, sale }
+    var id = UUID()
+    var date = Date()
+    let peer: Int64
+    let kind: Kind
+    let art: Art
+    let price: VisualNFTPrice?
 }
 
 struct VisualNFTLedger<Art: Codable>: Codable {
@@ -67,6 +83,46 @@ struct VisualNFTLedger<Art: Codable>: Codable {
     private(set) var items: [VisualNFTItem<Art>] = []
     private var wallets: [Int64: [VisualNFTCurrency: Int64]] = [:]
     private var worn: [Int64: UUID] = [:]
+    // Optional on disk so the first patch's snapshots retain their contents.
+    private var history: [VisualNFTEvent<Art>]? = nil
+
+    func events(for peer: Int64) -> [VisualNFTEvent<Art>] {
+        enabled ? (history ?? []).filter { $0.peer == peer } : []
+    }
+
+    private mutating func record(_ kind: VisualNFTEvent<Art>.Kind, peer: Int64, art: Art, price: VisualNFTPrice?) {
+        var events = history ?? []
+        events.insert(VisualNFTEvent(peer: peer, kind: kind, art: art, price: price), at: 0)
+        history = Array(events.prefix(200))
+    }
+
+    mutating func setBalance(_ amount: Int64, peer: Int64, currency: VisualNFTCurrency) throws {
+        guard peer != 0 else { throw VisualNFTError.invalidPeer }
+        guard currencies.contains(currency) else { throw VisualNFTError.currencyDisabled }
+        guard amount >= 0 else { throw VisualNFTError.invalidPrice }
+        wallets[peer, default: [:]][currency] = amount
+    }
+
+    func hasDueSales(at now: Date) -> Bool {
+        enabled && items.contains { item in
+            guard let price = item.listing, let deadline = item.saleDeadline else { return false }
+            return deadline <= now && currencies.contains(price.currency) && !funds(item.owner, price.currency).addingReportingOverflow(price.proceeds).overflow
+        }
+    }
+
+    mutating func settleSales(at now: Date) {
+        guard enabled else { return }
+        for item in items.reversed() {
+            guard let price = item.listing, let deadline = item.saleDeadline,
+                  deadline <= now, currencies.contains(price.currency) else { continue }
+            let (total, overflow) = funds(item.owner, price.currency).addingReportingOverflow(price.proceeds)
+            guard !overflow else { continue }
+            wallets[item.owner, default: [:]][price.currency] = total
+            if worn[item.owner] == item.id { worn[item.owner] = nil }
+            items.removeAll { $0.id == item.id }
+            record(.sale, peer: item.owner, art: item.art, price: VisualNFTPrice(currency: price.currency, units: price.proceeds))
+        }
+    }
 
     func collection(of peer: Int64) -> [VisualNFTItem<Art>] {
         enabled ? items.filter { $0.owner == peer } : []
@@ -122,6 +178,8 @@ struct VisualNFTLedger<Art: Codable>: Codable {
         }
         let item = VisualNFTItem(sourceKey: key, art: art, owner: recipient, giftedBy: gift ? buyer : nil)
         items.insert(item, at: 0)
+        if buyer != recipient || gift { record(.gift, peer: recipient, art: art, price: price) }
+        else if price != nil { record(.purchase, peer: buyer, art: art, price: price) }
         return item.id
     }
 
@@ -132,25 +190,34 @@ struct VisualNFTLedger<Art: Codable>: Codable {
         worn[peer] = id
     }
 
-    mutating func setListing(_ id: UUID, by seller: Int64, price: VisualNFTPrice?) throws {
+    mutating func setListing(_ id: UUID, by seller: Int64, price: VisualNFTPrice?, now: Date = Date(), delay: TimeInterval = Double.random(in: 5...60)) throws {
         try check(seller)
         let index = try index(id, owner: seller)
         if let price { try check(price) }
         items[index].listing = price
+        items[index].saleDeadline = price.map { _ in now.addingTimeInterval(min(60, max(5, delay))) }
     }
 
     private mutating func handOff(_ index: Int, from owner: Int64, to recipient: Int64, giftedBy: Int64?) {
         if owner != recipient && worn[owner] == items[index].id { worn.removeValue(forKey: owner) }
         items[index].owner = recipient
         items[index].listing = nil
+        items[index].saleDeadline = nil
         items[index].giftedBy = giftedBy
     }
 
-    mutating func transfer(_ id: UUID, from owner: Int64, to recipient: Int64, gift: Bool = false) throws {
+    mutating func transfer(_ id: UUID, from owner: Int64, to recipient: Int64, gift: Bool = false, fee: VisualNFTPrice? = nil) throws {
         try check(owner, recipient)
         let index = try index(id, owner: owner)
         if owner == recipient && !gift { throw VisualNFTError.invalidPeer }
+        if let fee {
+            try check(fee)
+            let balance = funds(owner, fee.currency)
+            guard balance >= fee.units else { throw VisualNFTError.insufficientFunds }
+            wallets[owner, default: [:]][fee.currency] = balance - fee.units
+        }
         handOff(index, from: owner, to: recipient, giftedBy: gift ? owner : nil)
+        record(gift ? .gift : .transfer, peer: recipient, art: items[index].art, price: fee)
     }
 
     mutating func buy(_ id: UUID, buyer: Int64, seller: Int64, recipient: Int64, expected: VisualNFTPrice, gift: Bool = false) throws {
@@ -161,11 +228,13 @@ struct VisualNFTLedger<Art: Codable>: Codable {
         try check(price)
         let buyerFunds = funds(buyer, price.currency)
         guard buyerFunds >= price.units else { throw VisualNFTError.insufficientFunds }
-        let (sellerFunds, overflow) = funds(seller, price.currency).addingReportingOverflow(price.units)
+        let (sellerFunds, overflow) = funds(seller, price.currency).addingReportingOverflow(price.proceeds)
         guard !overflow else { throw VisualNFTError.balanceOverflow }
         wallets[buyer, default: [:]][price.currency] = buyerFunds - price.units
         wallets[seller, default: [:]][price.currency] = sellerFunds
         handOff(index, from: seller, to: recipient, giftedBy: gift ? buyer : nil)
+        record(gift ? .gift : .purchase, peer: recipient, art: items[index].art, price: price)
+        record(.sale, peer: seller, art: items[index].art, price: VisualNFTPrice(currency: price.currency, units: price.proceeds))
     }
 }
 
