@@ -596,7 +596,7 @@ private final class VisualNFTScreen: ViewController {
                     screen.mutate {
                         let id = try $0.acquire(artwork, sourceKey: nil, buyer: screen.own.key, recipient: screen.own.key)
                         DispatchQueue.main.async { [weak screen] in
-                            if let screen { screen.open(.item(id, screen.own, gift: false)) }
+                            if let screen { screen.open(.item(id)) }
                         }
                     }
                 }
